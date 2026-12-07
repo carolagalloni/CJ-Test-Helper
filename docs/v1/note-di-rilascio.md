@@ -10,7 +10,7 @@ connessione.
 | --- | --- |
 | `docs/v1/disegno-soluzione.md` | Logica di derivazione dei casi di test, mappa delle DE coinvolte, regole di generazione dei dati fittizi, trust check |
 | `docs/v1/manuale-uso.md` | Come generare i dati, importarli, eseguire i test e leggere i risultati |
-| `docs/v1/uso-journey-reali.md` | Uso su quattro journey reali in business unit diverse: casi, risultati attesi, esiti ed evidenze |
+| `docs/v1/uso-journey-reali.md` | Uso su un journey reale in business unit (CJ_FASTWEB_Upsell_Gas): casi, risultati attesi, esiti ed evidenze; gli altri tre journey reali come piano |
 | `docs/v1/note-di-rilascio.md` | Questo documento |
 | `docs/spec.md` | La specifica di riferimento (in inglese) |
 | `docs/assumptions.md` | Assunzioni Salesforce da verificare, con fonti e run di verifica |
@@ -21,7 +21,7 @@ connessione.
 | --- | --- |
 | 1. Analisi esplorativa | Fatta: `docs/plan.md`, `docs/export-format.md`, `docs/assumptions.md` |
 | 2. Disegno della soluzione documentato | Fatto: `docs/v1/disegno-soluzione.md` |
-| 3. Strumento funzionante su un journey reale a partire dalla mappa della struttura fornita in input manualmente: dataset per tutte le DE, chiavi coerenti, matrice degli esiti attesi, documentazione d'uso | Fatto: strumento, dataset, chiavi, testbook e manuale verificati sul pilota e su dieci export di clienti; test eseguiti in business unit su tre journey reali (`docs/v1/uso-journey-reali.md`) |
+| 3. Strumento funzionante su un journey reale a partire dalla mappa della struttura fornita in input manualmente: dataset per tutte le DE, chiavi coerenti, matrice degli esiti attesi, documentazione d'uso | Strumento, dataset, chiavi, testbook e manuale verificati sul pilota, sugli export di clienti dei passi 2 e 3 e sui quattro journey reali di `docs/v1/uso-journey-reali.md`. Esecuzione in business unit su un journey reale: in corso, esiti in `docs/v1/uso-journey-reali.md` |
 | 4. Derivazione automatica della struttura via API ed export delle evidenze | Fuori dalla v1: è la versione 2 |
 | 5. Routine agentica di manutenzione e procedura standard | Fuori dalla v1 |
 
@@ -61,12 +61,15 @@ Il resto viene elencato nel report e i branch a valle risultano non coperti, mai
 - Dieci export di clienti (quattro del passo 2, sei della famiglia RET_99): girano con tutti i trust check superati
   (`docs/final-report.md`, `docs/final-report-passo3.md`). Gli export restano fuori dal repository.
 
-## Uso su journey reali
+## Uso su un journey reale
 
-I dati generati sono stati usati per testare in business unit tre journey reali, in BU diverse; un quarto
-(TEST_CJ_TP) non è stato eseguito perché il suo export non contiene la relazione di Contact Builder letta dallo
-split. Casi, risultati attesi, esiti ed evidenze sono in `docs/v1/uso-journey-reali.md`, insieme alle assunzioni di
-`docs/assumptions.md` che questi run chiudono.
+Il test in business unit si esegue su CJ_FASTWEB_Upsell_Gas (Copy): 4 casi, 12 contatti, durata minima 1 giorno.
+Procedura, casi, esiti ed evidenze sono in `docs/v1/uso-journey-reali.md`. Il run chiude anche alcune assunzioni di
+`docs/assumptions.md` (ordine di valutazione degli split, Boolean nell'import, ingresso Run Once). Le altre
+assunzioni aperte restano da verificare, in testa quelle di "Da controllare per primi".
+
+Altri tre journey reali (Churn Prevention, Upsell Gas Confirmation, TEST_CJ_TP) sono stati elaborati con tutti i
+trust check superati e restano come piano di test.
 
 ## Limiti noti
 
