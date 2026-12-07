@@ -145,15 +145,64 @@ def test_page_without_file_shows_the_upload_step_and_no_error():
     assert not _step_content(at)
 
 
-def test_without_credentials_the_api_choice_says_what_it_needs():
+def test_without_credentials_the_api_choice_asks_for_them(monkeypatch):
+    tokens = []
+    monkeypatch.setattr(app.sfmc.SfmcClient, "token", lambda self: tokens.append(self.credentials) or "tok")
     at = AppTest.from_file(str(APP_FILE)).run(timeout=TIMEOUT)
     at.radio[0].set_value(app.SOURCE_API).run(timeout=TIMEOUT)
     assert not at.exception and not at.error
-    assert [_plain(w.value) for w in at.warning] == [app.NO_CREDENTIALS]
-    assert _cards(at) == [f"**{app.STEP_SOURCE}** un journey della business unit, letto da Marketing Cloud"]
+    assert app.CREDENTIALS_INTRO in _captions(at)
+    fields = {t.label: t for t in at.text_input}
+    assert sorted(fields) == sorted(label for _, label, _, _ in app.CREDENTIAL_FIELDS)
+    assert fields["Client secret"].proto.type == fields["Client secret"].proto.PASSWORD   # never shown
     assert not at.selectbox and not at.get("file_uploader")
     at.radio[0].set_value(app.SOURCE_FILE).run(timeout=TIMEOUT)      # back to version 1
     assert [u.label for u in at.get("file_uploader")] == [app.UPLOAD_LABEL]
+
+
+def _type_credentials(at, values):
+    for text_input in at.text_input:
+        text_input.input(values.get(text_input.label, ""))
+    at.button(key="FormSubmitter:cjhelper.credentials_form-Connetti").click().run(timeout=TIMEOUT)
+
+
+def test_typed_credentials_connect_and_list_the_journeys(monkeypatch):
+    tokens = []
+    monkeypatch.setattr(app.sfmc.SfmcClient, "token", lambda self: tokens.append(self.credentials) or "tok")
+    monkeypatch.setattr(app.apisource, "journey_choices", lambda client: list(CHOICES))
+    at = AppTest.from_file(str(APP_FILE)).run(timeout=TIMEOUT)
+    at.radio[0].set_value(app.SOURCE_API).run(timeout=TIMEOUT)
+    _type_credentials(at, {"Subdomain": "sub", "Client ID": "id", "Client secret": "s3cret",
+                           "MID della business unit": "7209046"})
+    assert not at.exception and not at.error
+    assert tokens == [app.sfmc.Credentials("sub", "id", "s3cret", "7209046")]      # checked with a token first
+    assert "s3cret" not in repr(tokens[0])
+    (picker,) = at.selectbox
+    assert picker.label == f"{app.JOURNEY_LABEL} 7209046"
+    assert not at.text_input                                                      # the form is gone
+    assert "s3cret" not in str([w.value for w in at.text_input])
+    disconnect = [b for b in at.button if b.label == app.DISCONNECT_LABEL]
+    assert len(disconnect) == 1
+    disconnect[0].click().run(timeout=TIMEOUT)
+    assert not at.selectbox and "Client secret" in [t.label for t in at.text_input]
+    assert all(t.value == "" for t in at.text_input)                             # nothing kept
+
+
+def test_missing_or_refused_credentials_give_one_sentence(monkeypatch):
+    def refuse(self):
+        raise app.sfmc.SfmcError("Marketing Cloud ha rifiutato le credenziali (HTTP 401): controlla subdomain, "
+                                 "client ID, client secret e MID della business unit.", 401)
+
+    monkeypatch.setattr(app.sfmc.SfmcClient, "token", refuse)
+    at = AppTest.from_file(str(APP_FILE)).run(timeout=TIMEOUT)
+    at.radio[0].set_value(app.SOURCE_API).run(timeout=TIMEOUT)
+    _type_credentials(at, {"Subdomain": "sub", "Client ID": "id"})
+    assert [_plain(e.value) for e in at.error] == ["Mancano: Client secret e MID della business unit."]
+    _type_credentials(at, {"Subdomain": "sub", "Client ID": "id", "Client secret": "x", "MID della business unit": "1"})
+    assert [_plain(e.value) for e in at.error] == [
+        "Marketing Cloud ha rifiutato le credenziali (HTTP 401): controlla subdomain, client ID, client secret e MID "
+        "della business unit."]
+    assert not at.selectbox and app.CREDENTIALS_KEY not in at.session_state
 
 
 @pytest.mark.skipif(not CAN_UPLOAD, reason="this Streamlit's AppTest cannot drive st.file_uploader")

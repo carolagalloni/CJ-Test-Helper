@@ -97,9 +97,18 @@ SOURCE_LABEL = "Sorgente"
 # Both versions are delivered together: the tester chooses, in step 1, whether to use the APIs.
 SOURCE_FILE = "Senza API: carica l'export"
 SOURCE_API = "Con le API: scegli da Marketing Cloud"
-NO_CREDENTIALS = ("Per leggere i journey da Marketing Cloud servono le variabili d'ambiente SFMC_SUBDOMAIN, "
-                  "SFMC_CLIENT_ID, SFMC_CLIENT_SECRET e SFMC_ACCOUNT_ID (il MID della business unit), impostate "
-                  "prima di avviare la pagina. Senza, scegli " + SOURCE_FILE + ".")
+CREDENTIALS_INTRO = ("Inserisci le credenziali dell'Installed Package di Marketing Cloud. Restano solo in questa "
+                     "sessione del browser: non vengono salvate né scritte nei file generati, e si cancellano con "
+                     "Disconnetti o chiudendo la pagina.")
+CREDENTIAL_FIELDS = (   # (Credentials attribute, label, placeholder, secret)
+    ("subdomain", "Subdomain", "la parte prima di .auth.marketingcloudapis.com", False),
+    ("client_id", "Client ID", "", False),
+    ("client_secret", "Client secret", "", True),
+    ("account_id", "MID della business unit", "per esempio 7209046", False),
+)
+CONNECT_LABEL = "Connetti"
+DISCONNECT_LABEL = "Disconnetti"
+CONNECTING_TEXT = "Verifica delle credenziali con Marketing Cloud."
 JOURNEY_LABEL = "Journey della business unit"
 JOURNEY_PLACEHOLDER = "Scegli un journey"
 API_NOTE = ("La struttura del journey viene letta dalle API di Marketing Cloud in sola lettura, al posto "
@@ -134,6 +143,8 @@ PICK_KEY = "cjhelper.pick"             # spec v2: the journey picked in the list
 JOURNEYS_KEY = "cjhelper.journeys"     # spec v2: the journeys of the business unit (list of dicts)
 API_KEY = "cjhelper.api"               # spec v2: (journey id, document bytes, journey name) of the journey read
 API_ERROR_KEY = "cjhelper.api_error"   # spec v2: the sentence of the last failed API call
+CREDENTIALS_KEY = "cjhelper.credentials"   # spec v2: credentials typed in the page (this session only, in memory)
+CLIENT_KEY = "cjhelper.client"         # spec v2: the read-only client of the session
 
 # Where the page is, from the file and the session state. It decides which cards are open and what the stepper shows.
 PHASE_EMPTY = "empty"          # no file
@@ -636,14 +647,14 @@ def main() -> None:
     The look is docs/brand.md's: a header with the logo, a stepper, and one card per step that closes
     with a one-line summary once its step is done. Step 1 always lets the tester choose: without the APIs
     (upload of an export, version 1) or with them (spec v2: the journeys of the business unit, ``_api_source``,
-    which needs the SFMC_* variables; without them the page says so). The default is the APIs when the
+    which takes the SFMC_* variables or credentials typed in the page for the session). The default is the APIs when the
     variables are set, else the export.
     """
     st.set_page_config(page_title=TITLE, page_icon=str(ICON_FILE), layout="wide")
     st.html(STYLE_FILE)   # a .css path: Streamlit wraps it in <style>
     st.html(_header_html())
     stepper = st.empty()
-    connected = sfmc.credentials_available()
+    connected = current_credentials() is not None
     st.session_state.setdefault(SOURCE_KEY, SOURCE_API if connected else SOURCE_FILE)
     api = st.session_state[SOURCE_KEY] == SOURCE_API
     first = STEPPER_API if api else STEPPER[0]
@@ -666,7 +677,7 @@ def main() -> None:
         if api and connected:
             _api_source()
         elif api:
-            st.warning(_md(NO_CREDENTIALS))
+            _credentials_form()
         else:
             st.file_uploader(UPLOAD_LABEL, key=UPLOAD_KEY)
             st.caption(_md(UPLOAD_NOTE))
@@ -687,13 +698,63 @@ def journey_label(choice: Mapping[str, Any]) -> str:
     return " · ".join(parts)
 
 
+def current_credentials() -> Optional[sfmc.Credentials]:
+    """Spec v2: the credentials typed in the page for this session, else those of the SFMC_* variables, else None."""
+    typed = st.session_state.get(CREDENTIALS_KEY)
+    if typed is not None:
+        return typed
+    return sfmc.Credentials.from_env() if sfmc.credentials_available() else None
+
+
 def api_client() -> sfmc.SfmcClient:
-    """The read-only client of the business unit in SFMC_ACCOUNT_ID (one per session: the token is reused)."""
-    client = st.session_state.get("cjhelper.client")
-    if client is None:
-        client = sfmc.SfmcClient(sfmc.Credentials.from_env())
-        st.session_state["cjhelper.client"] = client
+    """The read-only client for the current credentials (one per session and credentials: the token is reused)."""
+    credentials = current_credentials()
+    if credentials is None:
+        raise sfmc.SfmcError("Mancano le credenziali di Marketing Cloud.")
+    client = st.session_state.get(CLIENT_KEY)
+    if client is None or client.credentials != credentials:
+        client = sfmc.SfmcClient(credentials)
+        st.session_state[CLIENT_KEY] = client
     return client
+
+
+def _credentials_form() -> None:
+    """Spec v2: without the SFMC_* variables, the tester types the credentials. "Connetti" asks for a token first:
+    wrong credentials give one sentence and nothing is kept. The secret is a password field and is never shown."""
+    st.caption(_md(CREDENTIALS_INTRO))
+    with st.form("cjhelper.credentials_form", border=False, enter_to_submit=False):
+        left, right = st.columns(2, gap="large")
+        values = {}
+        for position, (name, label, placeholder, secret) in enumerate(CREDENTIAL_FIELDS):
+            with (left if position % 2 == 0 else right):
+                values[name] = st.text_input(label, placeholder=placeholder or None,
+                                             type="password" if secret else "default", key=f"cjhelper.cred.{name}")
+        submitted = st.form_submit_button(CONNECT_LABEL)
+    if not submitted:
+        return
+    values = {name: str(value or "").strip() for name, value in values.items()}
+    missing = [label for name, label, _, _ in CREDENTIAL_FIELDS if not values[name]]
+    if missing:
+        st.error(_md("Mancano: " + _join_words(missing) + "."))
+        return
+    credentials = sfmc.Credentials(**values)
+    try:
+        with st.spinner(CONNECTING_TEXT):
+            sfmc.SfmcClient(credentials).token()
+    except sfmc.SfmcError as error:
+        st.error(_md(f"{error}"))
+        return
+    for name, _, _, _ in CREDENTIAL_FIELDS:      # the typed secret is not kept in the widgets
+        st.session_state.pop(f"cjhelper.cred.{name}", None)
+    _forget_api()
+    st.session_state[CREDENTIALS_KEY] = credentials
+    st.rerun()
+
+
+def _forget_api() -> None:
+    """Drop what was read with the previous credentials."""
+    for key in (CLIENT_KEY, JOURNEYS_KEY, API_KEY, API_ERROR_KEY, PICK_KEY):
+        st.session_state.pop(key, None)
 
 
 def _api_source() -> None:
@@ -705,17 +766,21 @@ def _api_source() -> None:
             with st.spinner(LISTING_TEXT):
                 choices = apisource.journey_choices(api_client())
         except sfmc.SfmcError as error:
-            st.error(_md(f"{error} Controlla le variabili SFMC_* e riprova con {REFRESH_LABEL}."))
+            st.error(_md(f"{error} Controlla le credenziali e riprova con {REFRESH_LABEL}."))
             choices = []
         else:
             st.session_state[JOURNEYS_KEY] = choices
     by_id = {choice["id"]: choice for choice in choices}
-    picked = st.selectbox(f"{JOURNEY_LABEL} {sfmc.Credentials.from_env().account_id}", list(by_id), index=None,
+    picked = st.selectbox(f"{JOURNEY_LABEL} {current_credentials().account_id}", list(by_id), index=None,
                           key=PICK_KEY, placeholder=JOURNEY_PLACEHOLDER,
                           format_func=lambda journey_id: journey_label(by_id.get(journey_id, {"id": journey_id})))
     with st.container(horizontal=True, vertical_alignment="center", gap="medium"):
         if st.button(REFRESH_LABEL):
             st.session_state.pop(JOURNEYS_KEY, None)
+            st.rerun()
+        if st.session_state.get(CREDENTIALS_KEY) is not None and st.button(DISCONNECT_LABEL):
+            st.session_state.pop(CREDENTIALS_KEY, None)
+            _forget_api()
             st.rerun()
         st.caption(_md(f"{len(choices)} journey. {API_NOTE}"))
     read = st.session_state.get(API_KEY)

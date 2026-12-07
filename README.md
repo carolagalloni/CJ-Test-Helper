@@ -36,7 +36,7 @@ journey viene creato o modificato, e l'import dei CSV resta un passo manuale. Re
 - Nella pagina, lo step 1 propone sempre due scelte: "Senza API: carica l'export" (versione 1) e "Con le API: scegli
   da Marketing Cloud" (versione 2), con l'elenco dei journey della business unit. Scelto il journey, si prosegue come
   con un export. Senza le variabili `SFMC_*` la pagina parte sulla scelta senza API e, se si sceglie quella con le
-  API, spiega cosa serve.
+  API, chiede le credenziali.
 - Da riga di comando:
 
 ```
@@ -47,9 +47,12 @@ python -m cjhelper --journeys
 python -m cjhelper --journey "CJ_FASTWEB_Upsell_Gas (Copy)" --out output --run-id R02
 ```
 
-Sulla pagina pubblicata (Streamlit Community Cloud) le quattro variabili vanno nei secrets dell'app (Settings,
-Secrets), come chiavi di primo livello, per esempio `SFMC_ACCOUNT_ID = "7209046"`: Streamlit le espone come variabili
-d'ambiente. Senza, la pagina offre solo la scelta senza API e spiega cosa manca.
+Le credenziali si possono anche inserire nella pagina: se le variabili `SFMC_*` non sono impostate (per esempio
+sulla pagina pubblicata), la scelta "Con le API" mostra i campi Subdomain, Client ID, Client secret e MID della
+business unit. "Connetti" le verifica con Marketing Cloud; restano solo nella sessione del browser, non vengono
+salvate né scritte nei file generati, e si cancellano con "Disconnetti" o chiudendo la pagina. In alternativa, sulla
+pagina pubblicata le variabili si possono mettere nei secrets dell'app (Streamlit Community Cloud, Settings, Secrets,
+come chiavi di primo livello): allora la connessione è automatica per tutti gli utenti dell'app.
 
 `--journey` accetta il nome o l'id; `--salva-export FILE` scrive anche il documento letto dalle API, per ripetere la
 generazione senza connessione. Se le credenziali non permettono di leggere il contenuto delle email (scope
@@ -218,7 +221,7 @@ In alcuni punti i risultati attesi dipendono da comportamenti di Salesforce che 
 
 ## L'app a pagina singola
 
-La pagina è in `cjhelper/app.py` e si avvia con `streamlit run cjhelper/app.py` dalla cartella del repository. Step 1: si sceglie se usare le API (elenco dei journey della business unit) o caricare l'export; poi si verifica cosa è stato rilevato, si modificano le impostazioni, si genera e si scarica lo zip. Per la scelta con le API le variabili `SFMC_*` vanno impostate prima di avviare la pagina.
+La pagina è in `cjhelper/app.py` e si avvia con `streamlit run cjhelper/app.py` dalla cartella del repository. Step 1: si sceglie se usare le API (elenco dei journey della business unit) o caricare l'export; poi si verifica cosa è stato rilevato, si modificano le impostazioni, si genera e si scarica lo zip. Per la scelta con le API servono le credenziali: dalle variabili `SFMC_*` oppure inserite nella pagina.
 
 L'interfaccia, i messaggi del generatore (warning, trust check, errori di lettura) e i testi dei file scaricati sono in italiano; restano in inglese i termini d'uso comune del team, i nomi dei file e le intestazioni di colonna di scenarios.csv e del testbook (vedi docs/brand.md, "Glossario").
 

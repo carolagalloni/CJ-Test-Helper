@@ -6,7 +6,7 @@ API di Marketing Cloud. Nella pagina, allo step 1, il tester sceglie se usare le
 | Scelta nella pagina | Cosa serve | Da dove arriva la struttura del journey |
 | --- | --- | --- |
 | **Senza API: carica l'export** (versione 1) | L'export JSON di Package Manager | Dal file caricato |
-| **Con le API: scegli da Marketing Cloud** (versione 2) | Le variabili `SFMC_SUBDOMAIN`, `SFMC_CLIENT_ID`, `SFMC_CLIENT_SECRET`, `SFMC_ACCOUNT_ID` | Dalle API, in sola lettura, scegliendo il journey da un elenco |
+| **Con le API: scegli da Marketing Cloud** (versione 2) | Le credenziali dell'Installed Package (subdomain, client ID, client secret, MID): inserite nella pagina, oppure nelle variabili `SFMC_*` / nei secrets dell'app | Dalle API, in sola lettura, scegliendo il journey da un elenco |
 
 Da lì in poi le due strade sono la stessa: stesso loader, stessa coverage, stessi dati, stessi trust check, stessi
 file. In entrambe lo strumento **non popola alcuna data extension**: l'import dei CSV resta un passo manuale.
@@ -14,8 +14,9 @@ file. In entrambe lo strumento **non popola alcuna data extension**: l'import de
 La versione 1.0.0 senza connessione resta consegnabile da sola: è il tag `v1.0.0` del repository (lo stato di `main`
 prima della v2, commit 32810c9), con la sua documentazione in `docs/v1/` (invariata).
 
-Pagina pubblicata: https://cj-app.streamlit.app/ (accesso riservato). Per la scelta con le API, le variabili `SFMC_*`
-vanno nei secrets dell'app su Streamlit Community Cloud, come chiavi di primo livello.
+Pagina pubblicata: https://cj-app.streamlit.app/ (accesso riservato). Per la scelta con le API si inseriscono le
+credenziali nella pagina (restano solo nella sessione del browser), oppure si mettono le variabili `SFMC_*` nei
+secrets dell'app su Streamlit Community Cloud, come chiavi di primo livello.
 
 ## Documentazione
 
@@ -73,7 +74,7 @@ del journey, l'export è una fotografia (`docs/v2/confronto-api-export.md`, sezi
 - `cjhelper/sfmc.py`: client in sola lettura (token, `GET` REST, `Retrieve` SOAP; nessun metodo che scrive).
 - `cjhelper/apisource.py`: dal journey scelto costruisce un documento con la forma dell'export (journey, entry event,
   automation e query dell'entry, data extension con i campi, attribute set e relazioni, email quando leggibili).
-- Pagina: scelta con o senza API allo step 1; con le API, l'elenco dei journey della business unit con versione,
+- Pagina: scelta con o senza API allo step 1; con le API, credenziali inserite nella pagina (solo per la sessione) o lette dalle variabili `SFMC_*`, poi l'elenco dei journey della business unit con versione,
   stato e data di modifica.
 - Riga di comando: `--journeys`, `--journey NOME`, `--salva-export FILE`; senza queste opzioni funziona come in v1.
 - Report: la riga della sorgente indica business unit, versione, stato e ultima modifica del journey.

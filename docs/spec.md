@@ -572,15 +572,18 @@ with the export. Where these rules differ from an earlier section ("Input: alway
 Version 1 (upload of an export) stays available unchanged: both are delivered together (version 2.0.0), and
 in step 1 of the page the tester always chooses whether to use the APIs ("Senza API: carica l'export" or "Con le
 API: scegli da Marketing Cloud"). Without the SFMC_* variables the page starts on the export and, if the API choice
-is picked, says what it needs. Version 1.0.0 alone stays available as the tag `v1.0.0`.
+is picked, asks for the credentials. Version 1.0.0 alone stays available as the tag `v1.0.0`.
 
 ### What the API source does
 
 - It is read-only. It calls only REST `GET` endpoints and SOAP `Retrieve`, plus the token request. It never
   creates, imports into or changes a data extension, an automation or a journey. Importing the generated CSVs
   stays a manual step, as in version 1.
-- Credentials come from the environment: `SFMC_SUBDOMAIN`, `SFMC_CLIENT_ID`, `SFMC_CLIENT_SECRET`,
-  `SFMC_ACCOUNT_ID` (the business unit MID). They are never shown, written to a file or put in the outputs.
+- Credentials come from the environment (`SFMC_SUBDOMAIN`, `SFMC_CLIENT_ID`, `SFMC_CLIENT_SECRET`,
+  `SFMC_ACCOUNT_ID`, the business unit MID) or, when those are not set, are typed in the page (decided by the
+  user on 7 December 2026). Typed credentials are checked with a token request before they are accepted, live only
+  in the memory of that browser session and are dropped by "Disconnetti" or when the session ends. Credentials
+  are never shown (the secret is a password field), logged, written to a file or put in the outputs.
 - It lists the journeys of the business unit (most recent version of each, by name), and the tester picks one.
 - It builds, from the API answers, a document with the same shape as a Package Manager export
   (`docs/export-format.md`) holding the chosen journey and what it uses, and gives it to the same loader. Coverage,

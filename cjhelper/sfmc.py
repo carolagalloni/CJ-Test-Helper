@@ -14,7 +14,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from html import escape
 from typing import Callable, Iterable, Optional
 
@@ -55,8 +55,8 @@ def urllib_transport(method: str, url: str, headers: dict, body: Optional[bytes]
 class Credentials:
     subdomain: str
     client_id: str
-    client_secret: str
-    account_id: str
+    client_secret: str = field(repr=False)   # never in a message, a log or a file
+    account_id: str = ""
 
     @classmethod
     def from_env(cls, environ: Optional[dict] = None) -> "Credentials":
@@ -102,8 +102,8 @@ class SfmcClient:
         url = f"https://{creds.subdomain}.auth.marketingcloudapis.com/v2/token"
         status, data = self.transport("POST", url, {"Content-Type": "application/json"}, body)
         if status != 200:
-            raise SfmcError(f"Marketing Cloud ha rifiutato le credenziali (HTTP {status}): controlla le variabili "
-                            "SFMC_* e la business unit.", status)
+            raise SfmcError(f"Marketing Cloud ha rifiutato le credenziali (HTTP {status}): controlla subdomain, client "
+                            "ID, client secret e MID della business unit.", status)
         answer = _json(data, "token")
         self._token = str(answer.get("access_token") or "")
         if not self._token:
