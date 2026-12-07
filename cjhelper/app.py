@@ -94,8 +94,12 @@ STEPPER = (("Carica", "Export del package"), ("Verifica", "Cosa è stato rilevat
 STEP_SOURCE = "Scegli il journey"
 STEPPER_API = ("Scegli", "Journey da Marketing Cloud")
 SOURCE_LABEL = "Sorgente"
-SOURCE_API = "Da Marketing Cloud"
-SOURCE_FILE = "Da un export"
+# Both versions are delivered together: the tester chooses, in step 1, whether to use the APIs.
+SOURCE_FILE = "Senza API: carica l'export"
+SOURCE_API = "Con le API: scegli da Marketing Cloud"
+NO_CREDENTIALS = ("Per leggere i journey da Marketing Cloud servono le variabili d'ambiente SFMC_SUBDOMAIN, "
+                  "SFMC_CLIENT_ID, SFMC_CLIENT_SECRET e SFMC_ACCOUNT_ID (il MID della business unit), impostate "
+                  "prima di avviare la pagina. Senza, scegli " + SOURCE_FILE + ".")
 JOURNEY_LABEL = "Journey della business unit"
 JOURNEY_PLACEHOLDER = "Scegli un journey"
 API_NOTE = ("La struttura del journey viene letta dalle API di Marketing Cloud in sola lettura, al posto "
@@ -630,17 +634,21 @@ def main() -> None:
     which draws steps 2 to 4.
 
     The look is docs/brand.md's: a header with the logo, a stepper, and one card per step that closes
-    with a one-line summary once its step is done. Spec v2: with the SFMC_* variables set, step 1 offers the
-    journeys of the business unit (``_api_source``) beside the upload of an export.
+    with a one-line summary once its step is done. Step 1 always lets the tester choose: without the APIs
+    (upload of an export, version 1) or with them (spec v2: the journeys of the business unit, ``_api_source``,
+    which needs the SFMC_* variables; without them the page says so). The default is the APIs when the
+    variables are set, else the export.
     """
     st.set_page_config(page_title=TITLE, page_icon=str(ICON_FILE), layout="wide")
     st.html(STYLE_FILE)   # a .css path: Streamlit wraps it in <style>
     st.html(_header_html())
     stepper = st.empty()
-    api = sfmc.credentials_available() and st.session_state.get(SOURCE_KEY, SOURCE_API) == SOURCE_API
+    connected = sfmc.credentials_available()
+    st.session_state.setdefault(SOURCE_KEY, SOURCE_API if connected else SOURCE_FILE)
+    api = st.session_state[SOURCE_KEY] == SOURCE_API
     first = STEPPER_API if api else STEPPER[0]
     if api:
-        read = st.session_state.get(API_KEY)
+        read = st.session_state.get(API_KEY) if connected else None
         data = read[1] if read is not None else None
         summary = _md(read[2]) if read is not None else _md("un journey della business unit, letto da Marketing Cloud")
     else:
@@ -651,13 +659,14 @@ def main() -> None:
     phase = _phase(data)
     stepper.html(_stepper_html(phase, first))   # drawn now, so that it shows during a generation too
     open_first = phase in (PHASE_EMPTY, PHASE_ERROR)
-    with _card(1, "upload", STEP_SOURCE if sfmc.credentials_available() else STEP_UPLOAD, summary,
+    with _card(1, "upload", STEP_SOURCE if api else STEP_UPLOAD, summary,
                expanded=open_first, state="now" if open_first else "done"):
-        if sfmc.credentials_available():
-            st.radio(SOURCE_LABEL, (SOURCE_API, SOURCE_FILE), key=SOURCE_KEY, horizontal=True,
-                     label_visibility="collapsed")
-        if api:
+        st.radio(SOURCE_LABEL, (SOURCE_FILE, SOURCE_API), key=SOURCE_KEY, horizontal=True,
+                 label_visibility="collapsed")
+        if api and connected:
             _api_source()
+        elif api:
+            st.warning(_md(NO_CREDENTIALS))
         else:
             st.file_uploader(UPLOAD_LABEL, key=UPLOAD_KEY)
             st.caption(_md(UPLOAD_NOTE))

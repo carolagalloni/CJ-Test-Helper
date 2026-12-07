@@ -139,8 +139,21 @@ def test_page_without_file_shows_the_upload_step_and_no_error():
     uploaders = at.get("file_uploader")
     assert len(uploaders) == 1 and uploaders[0].label == app.UPLOAD_LABEL
     assert _captions(at) == [app.UPLOAD_NOTE]          # visible, says where the file comes from
+    (source,) = at.radio                               # both versions are offered, without the APIs by default here
+    assert list(source.options) == [app.SOURCE_FILE, app.SOURCE_API] and source.value == app.SOURCE_FILE
     assert not at.error
     assert not _step_content(at)
+
+
+def test_without_credentials_the_api_choice_says_what_it_needs():
+    at = AppTest.from_file(str(APP_FILE)).run(timeout=TIMEOUT)
+    at.radio[0].set_value(app.SOURCE_API).run(timeout=TIMEOUT)
+    assert not at.exception and not at.error
+    assert [_plain(w.value) for w in at.warning] == [app.NO_CREDENTIALS]
+    assert _cards(at) == [f"**{app.STEP_SOURCE}** un journey della business unit, letto da Marketing Cloud"]
+    assert not at.selectbox and not at.get("file_uploader")
+    at.radio[0].set_value(app.SOURCE_FILE).run(timeout=TIMEOUT)      # back to version 1
+    assert [u.label for u in at.get("file_uploader")] == [app.UPLOAD_LABEL]
 
 
 @pytest.mark.skipif(not CAN_UPLOAD, reason="this Streamlit's AppTest cannot drive st.file_uploader")

@@ -1,6 +1,6 @@
-"""CJ Test Helper: deterministic test data from a Salesforce Marketing Cloud package export.
+"""CJ Test Helper: deterministic test data from a Salesforce Marketing Cloud journey (package export or read-only APIs).
 
 See docs/spec.md for the rules this package implements.
 """
 
-__version__ = "1.0.0"
+__version__ = "2.0.0"

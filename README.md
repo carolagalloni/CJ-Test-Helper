@@ -1,17 +1,19 @@
 # CJ Test Helper
 
-CJ Test Helper legge l'export di un package di Salesforce Marketing Cloud, cioè il file JSON prodotto da Package Manager, e scrive dati di test che portano i contatti lungo ogni branch del customer journey. Scrive un CSV per ogni tabella letta dal journey, un elenco di scenari, un report di coverage e un testbook con il risultato atteso di ogni test. Non si collega mai a Salesforce: genera solo file e li controlla prima che vengano usati.
+CJ Test Helper legge la struttura di un customer journey di Salesforce Marketing Cloud e scrive dati di test che portano i contatti lungo ogni branch. La struttura arriva, a scelta del tester, dall'export di un package (il file JSON prodotto da Package Manager) oppure dalle API di Marketing Cloud in sola lettura. Scrive un CSV per ogni tabella letta dal journey, un elenco di scenari, un report di coverage e un testbook con il risultato atteso di ogni test. Non popola mai una data extension: genera solo file e li controlla prima che vengano usati.
 
 `docs/spec.md` è il riferimento per il comportamento dello strumento. Questo file spiega come avviarlo e come usare i file che produce.
 
-Versione attuale: **1.0.0, senza connessione a Salesforce**. La documentazione della versione è in `docs/v1/`:
+Versione attuale: **2.0.0, con e senza API**. Nella pagina, allo step 1, si sceglie "Senza API: carica l'export" (la versione 1) oppure "Con le API: scegli da Marketing Cloud". La versione 1.0.0, solo senza connessione, resta disponibile da sola con il tag `v1.0.0`.
 
 | Documento | Contenuto |
 | --- | --- |
+| `docs/v2/note-di-rilascio.md` | Versione 2.0: le due scelte, i risultati di v1 e v2 a confronto, i limiti |
+| `docs/v2/confronto-api-export.md` | Cosa arriva dalle API rispetto all'export, verifica sul pilota |
 | `docs/v1/disegno-soluzione.md` | Logica di derivazione dei casi di test, mappa delle data extension coinvolte, regole di generazione dei dati fittizi |
 | `docs/v1/manuale-uso.md` | Manuale d'uso per chi prepara ed esegue i test |
 | `docs/v1/uso-journey-reali.md` | Uso su un journey reale in business unit: casi, esiti ed evidenze |
-| `docs/v1/note-di-rilascio.md` | Contenuto della versione, verifiche, stato rispetto ai criteri dell'obiettivo, limiti |
+| `docs/v1/note-di-rilascio.md` | Note della versione 1.0.0 |
 
 ## Requisiti e installazione
 
@@ -30,8 +32,10 @@ Package Manager, e produce gli stessi file. Le API sono usate in **sola lettura*
 journey viene creato o modificato, e l'import dei CSV resta un passo manuale. Regole: `docs/spec.md`, sezione
 "Version 2"; confronto con l'export e verifica sul pilota: `docs/v2/confronto-api-export.md`.
 
-- Nella pagina, lo step 1 propone "Da Marketing Cloud" con l'elenco dei journey della business unit: si sceglie il
-  journey e si prosegue come con un export. "Da un export" resta disponibile.
+- Nella pagina, lo step 1 propone sempre due scelte: "Senza API: carica l'export" (versione 1) e "Con le API: scegli
+  da Marketing Cloud" (versione 2), con l'elenco dei journey della business unit. Scelto il journey, si prosegue come
+  con un export. Senza le variabili `SFMC_*` la pagina parte sulla scelta senza API e, se si sceglie quella con le
+  API, spiega cosa serve.
 - Da riga di comando:
 
 ```
@@ -208,7 +212,7 @@ In alcuni punti i risultati attesi dipendono da comportamenti di Salesforce che 
 
 ## L'app a pagina singola
 
-L'app a pagina singola è un passo successivo, la priorità 5 della spec: carica l'export, verifica cosa è stato rilevato, modifica le impostazioni, genera e scarica lo zip. Una prima versione è in `cjhelper/app.py` e si avvia con `streamlit run cjhelper/app.py` dalla cartella del repository. Finché non viene confermata, usa la riga di comando.
+La pagina è in `cjhelper/app.py` e si avvia con `streamlit run cjhelper/app.py` dalla cartella del repository. Step 1: si sceglie se usare le API (elenco dei journey della business unit) o caricare l'export; poi si verifica cosa è stato rilevato, si modificano le impostazioni, si genera e si scarica lo zip. Per la scelta con le API le variabili `SFMC_*` vanno impostate prima di avviare la pagina.
 
 L'interfaccia, i messaggi del generatore (warning, trust check, errori di lettura) e i testi dei file scaricati sono in italiano; restano in inglese i termini d'uso comune del team, i nomi dei file e le intestazioni di colonna di scenarios.csv e del testbook (vedi docs/brand.md, "Glossario").
 

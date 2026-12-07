@@ -569,7 +569,10 @@ the team on 14 October 2026.
 Decided by the user on 7 December 2026. Version 2 saves the tester the Package Manager step: the structure of the
 journey is read from the Marketing Cloud APIs instead of from an exported package, and the result is the same as
 with the export. Where these rules differ from an earlier section ("Input: always a package export"), they win.
-Version 1 (upload of an export) stays available unchanged.
+Version 1 (upload of an export) stays available unchanged: both are delivered together (version 2.0.0), and
+in step 1 of the page the tester always chooses whether to use the APIs ("Senza API: carica l'export" or "Con le
+API: scegli da Marketing Cloud"). Without the SFMC_* variables the page starts on the export and, if the API choice
+is picked, says what it needs. Version 1.0.0 alone stays available as the tag `v1.0.0`.
 
 ### What the API source does
 
