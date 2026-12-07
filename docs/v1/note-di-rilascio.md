@@ -21,7 +21,7 @@ connessione.
 | --- | --- |
 | 1. Analisi esplorativa | Fatta: `docs/plan.md`, `docs/export-format.md`, `docs/assumptions.md` |
 | 2. Disegno della soluzione documentato | Fatto: `docs/v1/disegno-soluzione.md` |
-| 3. Strumento funzionante su un journey reale a partire dalla mappa della struttura fornita in input manualmente: dataset per tutte le DE, chiavi coerenti, matrice degli esiti attesi, documentazione d'uso | Strumento, dataset, chiavi, testbook e manuale verificati sul pilota, sugli export di clienti dei passi 2 e 3 e sui quattro journey reali di `docs/v1/uso-journey-reali.md`. Esecuzione in business unit su un journey reale: in corso, esiti in `docs/v1/uso-journey-reali.md` |
+| 3. Strumento funzionante su un journey reale a partire dalla mappa della struttura fornita in input manualmente: dataset per tutte le DE, chiavi coerenti, matrice degli esiti attesi, documentazione d'uso | Strumento, dataset, chiavi, testbook e manuale verificati sul pilota, sugli export di clienti dei passi 2 e 3 e sui quattro journey reali di `docs/v1/uso-journey-reali.md`. Fatto: dati di un journey reale (CJ_FASTWEB_Upsell_Gas) importati in business unit e verificati con la funzione Test di Journey Builder, 4 casi su 4 con il percorso atteso (`docs/v1/uso-journey-reali.md`). Da completare con un'attivazione: invii, valori scritti, durata dei wait |
 | 4. Derivazione automatica della struttura via API ed export delle evidenze | Fuori dalla v1: è la versione 2 |
 | 5. Routine agentica di manutenzione e procedura standard | Fuori dalla v1 |
 
@@ -63,10 +63,13 @@ Il resto viene elencato nel report e i branch a valle risultano non coperti, mai
 
 ## Uso su un journey reale
 
-Il test in business unit si esegue su CJ_FASTWEB_Upsell_Gas (Copy): 4 casi, 12 contatti, durata minima 1 giorno.
-Procedura, casi, esiti ed evidenze sono in `docs/v1/uso-journey-reali.md`. Il run chiude anche alcune assunzioni di
-`docs/assumptions.md` (ordine di valutazione degli split, Boolean nell'import, ingresso Run Once). Le altre
-assunzioni aperte restano da verificare, in testa quelle di "Da controllare per primi".
+I dati generati per CJ_FASTWEB_Upsell_Gas (Copy), run R02, sono stati importati in business unit e verificati con
+la funzione Test di Journey Builder il 7 dicembre 2026: per 7 contatti su 7, che coprono i 4 casi, il percorso
+calcolato da Salesforce coincide con quello del testbook, compresi i due branch segnalati come non raggiungibili.
+Procedura, esiti ed evidenze (screenshot) sono in `docs/v1/uso-journey-reali.md`. Il run conferma che l'import
+accetta `True`/`False` per i Boolean e la lettura di `Between` e `GreaterThan` su un Number; le altre assunzioni
+aperte, in testa quelle di "Da controllare per primi" in `docs/assumptions.md`, restano da verificare con
+un'attivazione.
 
 Altri tre journey reali (Churn Prevention, Upsell Gas Confirmation, TEST_CJ_TP) sono stati elaborati con tutti i
 trust check superati e restano come piano di test.

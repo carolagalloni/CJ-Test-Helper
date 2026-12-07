@@ -3,9 +3,10 @@
 Dicembre 2026. Documento a supporto dell'indicatore dell'obiettivo ("capability disponibile e utilizzata su un
 journey reale, documentata") e del criterio 3.
 
-Il test in business unit si esegue su un journey, **CJ_FASTWEB_Upsell_Gas (Copy)**. Gli altri tre journey reali
-ricevuti sono stati elaborati dal generatore ma non eseguiti in BU (sezione 5). Le parti tra parentesi quadre si
-compilano con gli esiti osservati e le evidenze. Gli export e i dati del cliente restano fuori dal repository.
+Il test in business unit è stato eseguito su un journey, **CJ_FASTWEB_Upsell_Gas (Copy)**, con la funzione Test di
+Journey Builder: per tutti e quattro i casi il percorso calcolato da Salesforce coincide con quello atteso dal
+testbook. Gli altri tre journey reali ricevuti sono stati elaborati dal generatore ma non eseguiti in BU (sezione
+5). Gli export restano fuori dal repository; le evidenze sono in `docs/v1/evidenze/`.
 
 ## 1. Il journey
 
@@ -29,33 +30,42 @@ compilano con gli esiti osservati e le evidenze. Gli export e i dati del cliente
 | Parametro | Valore |
 | --- | --- |
 | Versione dello strumento | CJ Test Helper 1.0.0 |
-| Run identifier | [R..] |
-| Ora di generazione e di ingresso | [AAAA-MM-GG HH:MM] |
+| Run identifier | R02 |
+| Data della generazione | 7 dicembre 2026 |
 | Inbox reale | Non necessaria: nessun caso richiede un open o un click |
-| Comando | `python -m cjhelper <export> --out <cartella> --run-id [R..]` |
+| Comando | `python -m cjhelper <export> --out <cartella> --run-id R02` |
 
 ### 2.2 Procedura
 
-1. Generazione dei dati e controllo di `report.md` (trust check superati, procedura di ingresso).
-2. Svuotamento della data extension di ingresso: all'attivazione deve contenere solo le righe di test.
-3. Import del CSV nella data extension di ingresso.
-4. Attivazione del journey: entrano tutti i 12 contatti insieme. Ora di attivazione: [AAAA-MM-GG HH:MM].
-5. Dopo almeno 1 giorno, controllo del percorso di ogni contatto rispetto all'Expected result del testbook:
-   - attività raggiunte e uscita: storico del contatto in Journey Builder [o altra fonte usata];
-   - email inviate: [storico del journey / data view `_Sent`]. Gli indirizzi sono non recapitabili
-     (`@example.invalid`), quindi l'invio si verifica sul tracking, non in una inbox;
-   - valori scritti: righe dei contatti di test in `DE_WEB_Churn` e `DE_PUSH_Upsell`.
+1. Generazione dei dati e controllo di `report.md`: 7 trust check su 7 superati.
+2. Import del CSV nella data extension di ingresso del journey (copia di test; RECORD COUNT 12 nella entry source).
+3. Esecuzione della funzione **Test** di Journey Builder sulla versione 1 del journey: per ogni contatto Salesforce
+   mostra i valori degli attributi e il percorso che il contatto prenderebbe, evidenziato sul canvas.
+4. Confronto del percorso evidenziato con il percorso atteso del testbook, contatto per contatto.
+
+La funzione Test valuta il percorso nel journey sui dati importati, senza attivarlo: verifica l'instradamento (gli
+split e l'ordine delle attività), non i tempi reali dei wait, l'invio effettivo delle email né i valori scritti dagli
+Update contact.
 
 ## 3. Casi e risultati
 
-| ID | Profilo del contatto | Percorso atteso | Risultato atteso | Esito | Evidenza |
-| --- | --- | --- | --- | --- | --- |
-| 1 (C0001-C0003) | HasMarketingConsent = True, ChannelPreference = 7 | Consenso Presente > EMAIL > Email Offerta > Controllo Conversione [Conversione_Mancata] > 1 day > WEB | Email E_Upsell_Gas_Nurturing_02; `DE_WEB_Churn.Channel = WEB`; esce dopo l'Update contact WEB | [da compilare] | [screenshot] |
-| 2 (C0004-C0006) | HasMarketingConsent = True, ChannelPreference = 11 | Consenso Presente > SMS > Controllo Conversione [Conversione_Mancata] > 1 day > WEB | Nessuna email; `DE_WEB_Churn.Channel = WEB`; esce dopo l'Update contact WEB | [da compilare] | [screenshot] |
-| 3 (C0007-C0009) | HasMarketingConsent = True, ChannelPreference = 16 | Consenso Presente > PUSH > Push Notification > Wait Until Push Event [NO Open Push] > Email Recall > Controllo Conversione [Conversione_Mancata] > 1 day > WEB | Email E_Upsell_Gas_Nurturing_02; `DE_PUSH_Upsell: InvioPush = 1, Channel = PUSH`; `DE_WEB_Churn.Channel = WEB`; esce dopo l'Update contact WEB | [da compilare] | [screenshot] |
-| 4 (C0010-C0012) | HasMarketingConsent = False, ChannelPreference = 7 | Consenso Assente | Nessuna email, nessun valore scritto; esce a Consenso Marketing | [da compilare] | [screenshot] |
+Data del test: 7 dicembre 2026. La funzione Test ha mostrato 10 dei 12 contatti; sono documentati 7 contatti, che
+coprono tutti e quattro i casi.
 
-Le chiavi sono quelle del run identifier R01; con un altro run identifier cambia solo il prefisso (`TST_<run>_C0001`).
+| Caso | Profilo del contatto | Percorso atteso (testbook) | Contatti verificati | Percorso mostrato da Journey Builder | Esito |
+| --- | --- | --- | --- | --- | --- |
+| 1 (C0001-C0003) | HasMarketingConsent = True, ChannelPreference = 7 | Consenso Presente > EMAIL > Email Offerta > Controllo Conversione [Conversione_Mancata] > 1 day > WEB | [C0001](evidenze/upsell-gas-C0001.png), [C0002](evidenze/upsell-gas-C0002.png), [C0003](evidenze/upsell-gas-C0003.png) | EMAIL > Email Offerta > Join > Controllo Conversione > 1 day > WEB > Exit on day 1 | Superato |
+| 2 (C0004-C0006) | HasMarketingConsent = True, ChannelPreference = 11 | Consenso Presente > SMS > Controllo Conversione [Conversione_Mancata] > 1 day > WEB | [C0005](evidenze/upsell-gas-C0005.png), [C0006](evidenze/upsell-gas-C0006.png) | SMS > Join > Controllo Conversione > 1 day > WEB > Exit on day 1 | Superato |
+| 3 (C0007-C0009) | HasMarketingConsent = True, ChannelPreference = 16 | Consenso Presente > PUSH > Push Notification > Wait Until Push Event [NO Open Push] > Email Recall > Controllo Conversione [Conversione_Mancata] > 1 day > WEB | [C0007](evidenze/upsell-gas-C0007.png) | PUSH > Push Notification > Wait Until Push Event [NO Open Push] > Email Recall > Controllo Conversione > 1 day > WEB > Exit on day 1 | Superato |
+| 4 (C0010-C0012) | HasMarketingConsent = False, ChannelPreference = 7 | Consenso Assente | [C0010](evidenze/upsell-gas-C0010.png) | Consenso Assente > Exit Journey | Superato |
+
+Risultato: 4 casi su 4 superati, 7 contatti verificati su 7 con il percorso atteso.
+
+Restano fuori da questa verifica, perché la funzione Test non li mostra: l'invio effettivo delle email
+(E_Upsell_Gas_Nurturing_02), i valori scritti in `DE_WEB_Churn` e `DE_PUSH_Upsell` e la durata reale del wait
+"1 day". Si verificano con un'attivazione del journey.
+
+Le chiavi sono `TST_R02_C0001` ... `TST_R02_C0012`.
 
 ### 3.1 Branch non coperti: rilievi sul journey
 
@@ -64,17 +74,19 @@ Le chiavi sono quelle del run identifier R01; con un altro run identifier cambia
 - **Wait Until Push Event, branch Open Push**: non raggiungibile, perché verifica `SubscriberKey IsNull`, mai vero.
 
 Le due condizioni sembrano segnaposto al posto di un vero controllo di conversione e di apertura della push: vanno
-segnalate al cliente. I casi 1-3 confermano in BU la prima metà del rilievo (tutti passano da
-Conversione_Mancata): [da compilare].
+segnalate al cliente. Riscontro in BU: in tutti i contatti dei casi 1-3 Journey Builder instrada
+lo split Controllo Conversione su Conversione_Mancata, e il contatto del caso 3 prende NO Open Push: il rilievo è
+confermato.
 
 ## 4. Assunzioni verificate dal run
 
 | Assunzione (`docs/assumptions.md`) | Esito | Evidenza |
 | --- | --- | --- |
-| I branch di un decision split sono valutati in ordine e vince il primo vero (caso 3: ChannelPreference 16 soddisfa solo PUSH; caso 2: 11 sta in `Between 8\|15`) | [confermata / smentita] | [screenshot] |
-| L'import accetta `True` e `False` per i Boolean (`HasMarketingConsent`) | [confermata / smentita] | [screenshot] |
-| Con entry Run Once entrano solo le righe presenti all'attivazione | [confermata / smentita] | [screenshot] |
-| La modalità OnceAndDone non fa rientrare una chiave già entrata | [non provata / confermata] | [screenshot] |
+| L'import accetta `True` e `False` per i Boolean | Confermata: `HasMarketingConsent` è letto True o False e instrada di conseguenza (casi 1-4) | [C0001](evidenze/upsell-gas-C0001.png), [C0010](evidenze/upsell-gas-C0010.png) |
+| `Between 8\|15` e `GreaterThan 15` su un Number (ChannelPreference 11 su SMS, 16 su PUSH, 7 sul remainder EMAIL) | Confermata | [C0005](evidenze/upsell-gas-C0005.png), [C0007](evidenze/upsell-gas-C0007.png), [C0001](evidenze/upsell-gas-C0001.png) |
+| I branch di un decision split sono valutati in ordine e vince il primo vero | Non provata: nei casi di questo journey un solo branch è vero per volta | - |
+| Con entry Run Once entrano solo le righe presenti all'attivazione | Non provata: il journey non è stato attivato | - |
+| La modalità OnceAndDone non fa rientrare una chiave già entrata | Non provata | - |
 
 ## 5. Gli altri journey reali
 
@@ -89,5 +101,11 @@ file pronti.
 
 ## 6. Conclusioni
 
-[Da compilare: casi con l'esito atteso sul totale (4 casi, 12 contatti), eventuali differenze e cause, rilievi
-portati al cliente.]
+Sul journey reale CJ_FASTWEB_Upsell_Gas (Copy) i dati generati da CJ Test Helper v1.0 a partire dall'export di
+Package Manager sono stati importati senza errori, e Journey Builder instrada ogni contatto verificato esattamente
+lungo il percorso previsto dal testbook: 4 casi su 4, 7 contatti su 7. Anche i due branch che il generatore
+segnala come non raggiungibili trovano riscontro: nessun contatto passa da Conversione_Avvenuta né da Open Push, a
+conferma del rilievo da portare al cliente.
+
+Prossimi passi: attivare il journey per verificare invii, valori scritti e wait; eseguire gli altri tre journey
+della sezione 5.
