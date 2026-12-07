@@ -13,7 +13,7 @@ testbook. Gli altri tre journey reali ricevuti sono stati elaborati dal generato
 | Voce | Valore |
 | --- | --- |
 | Journey | CJ_FASTWEB_Upsell_Gas (Copy), 9 attività |
-| Business unit | [BU] |
+| Business unit | 7209046 |
 | Entry source | Data extension `Target_FASTWEB_Upsell_Energy_High_Value_FASTWEB_Upsell_A_1sgfj0000003uNRAAY_85Rfj00000012arEAA_I`, pianificazione Run Once |
 | Modalità di ingresso | OnceAndDone (nessun rientro) |
 | Split | Consenso Marketing, Canale Preferenziale (PUSH / SMS / EMAIL), Controllo Conversione, Wait Until Push Event |
