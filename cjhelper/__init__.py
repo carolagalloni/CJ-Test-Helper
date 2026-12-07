@@ -3,4 +3,4 @@
 See docs/spec.md for the rules this package implements.
 """
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"

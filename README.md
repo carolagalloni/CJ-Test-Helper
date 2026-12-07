@@ -4,6 +4,14 @@ CJ Test Helper legge l'export di un package di Salesforce Marketing Cloud, cioè
 
 `docs/spec.md` è il riferimento per il comportamento dello strumento. Questo file spiega come avviarlo e come usare i file che produce.
 
+Versione attuale: **1.0.0, senza connessione a Salesforce**. La documentazione della versione è in `docs/v1/`:
+
+| Documento | Contenuto |
+| --- | --- |
+| `docs/v1/disegno-soluzione.md` | Logica di derivazione dei casi di test, mappa delle data extension coinvolte, regole di generazione dei dati fittizi |
+| `docs/v1/manuale-uso.md` | Manuale d'uso per chi prepara ed esegue i test |
+| `docs/v1/note-di-rilascio.md` | Contenuto della versione, verifiche, stato rispetto ai criteri dell'obiettivo, limiti |
+
 ## Requisiti e installazione
 
 - Python 3.11 o successivo.
