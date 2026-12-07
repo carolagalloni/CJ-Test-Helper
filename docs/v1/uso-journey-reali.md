@@ -91,8 +91,22 @@ di contatti passati da ogni attività ([canvas](evidenze/upsell-gas-attivazione-
 Il branch SMS (caso 2) passa da un Join, che non ha un contatore: i suoi 3 contatti si leggono come differenza tra
 Canale Preferenziale (9) ed Email Offerta più Push Notification (3 + 3), e si ritrovano in Controllo Conversione (9).
 
-Da completare dopo il wait: il passaggio dei 9 contatti da WEB a Exit on day 1, e le righe dei contatti di test in
-`DE_WEB_Churn` (Channel = WEB, casi 1-3) e `DE_PUSH_Upsell` (InvioPush = 1, Channel = PUSH, caso 3). Gli indirizzi
+**Valori scritti dal journey.** L'Update contact "Push Notification" ha scritto in `DE_PUSH_Upsell` una riga per
+ciascuno dei 3 contatti del caso 3, come atteso ([evidenza](evidenze/upsell-gas-DE_PUSH_Upsell.png); lo screenshot è
+ritagliato alle sole righe di test):
+
+| SubscriberKey | Channel | InvioPush | Data_ingaggio | Atteso | Esito |
+| --- | --- | --- | --- | --- | --- |
+| TST_R02_C0007 | PUSH | True | 07 December 2026 11:42 | Channel = PUSH, InvioPush = 1 | Superato |
+| TST_R02_C0008 | PUSH | True | 07 December 2026 11:42 | Channel = PUSH, InvioPush = 1 | Superato |
+| TST_R02_C0009 | PUSH | True | 07 December 2026 11:42 | Channel = PUSH, InvioPush = 1 | Superato |
+
+L'attività scrive il numero `1` in InvioPush, un Boolean, che viene memorizzato come True. Data_ingaggio non è
+scritto dal journey: è il valore di default del campo (`GetDate()`), valorizzato quando l'Update contact inserisce la
+riga. Nessun altro contatto di test ha una riga in `DE_PUSH_Upsell`.
+
+Da completare dopo il wait: il passaggio dei 9 contatti da WEB a Exit on day 1 e le righe dei contatti di test in
+`DE_WEB_Churn` (Channel = WEB, casi 1-3). Gli indirizzi
 email sono non recapitabili (`@example.invalid`): l'invio di Email Offerta ed Email Recall si conferma sul tracking
 degli invii, non in una inbox.
 

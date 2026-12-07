@@ -191,7 +191,7 @@ unit 7209046 e verificati con la funzione Test di Journey Builder: per 7 contatt
 percorso calcolato da Salesforce coincide con quello atteso. Procedura ed evidenze in `docs/v1/uso-journey-reali.md`.
 
 Prima con la funzione Test, che calcola il percorso senza attivare il journey, poi con l'attivazione del journey.
-La fine del wait "1 day" e i valori scritti dagli Update contact sono ancora da verificare.
+La fine del wait "1 day" e le scritture in `DE_WEB_Churn` sono ancora da verificare.
 
 ### Confermato
 
@@ -209,6 +209,12 @@ La fine del wait "1 day" e i valori scritti dagli Update contact sono ancora da 
 - **Ingresso Run Once**: dopo l'attivazione del journey ("On Activation") le 12 righe importate prima sono entrate
   tutte, e il numero di contatti su ogni attività coincide con quello atteso dal testbook
   (`docs/v1/evidenze/upsell-gas-attivazione-*.png`).
+
+- **Righe 18 e 20, in parte**: l'Update contact "Push Notification" ha inserito in `DE_PUSH_Upsell` una riga per ogni
+  contatto che non ne aveva (upsert sulla chiave del contatto); il numero `1` scritto nel Boolean InvioPush è
+  memorizzato come True; il default `GetDate()` di Data_ingaggio è valorizzato all'inserimento
+  (`docs/v1/evidenze/upsell-gas-DE_PUSH_Upsell.png`). Resta da verificare in che fuso orario sono `GetDate()` e
+  `{{DateTime.Now}}`.
 
 ### Non provato da questo run
 
