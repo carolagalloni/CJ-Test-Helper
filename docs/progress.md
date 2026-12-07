@@ -2,6 +2,12 @@
 
 Si riparte da questo file. Spec: `docs/spec.md`. Contratto: `docs/plan.md`. Disegno del passo 3: `docs/design-passo3.md`.
 
+## v2, 7 dicembre 2026: prova delle API in sola lettura
+
+Token e lettura via API di CJ_FASTWEB_Upsell_Gas (Copy) nella BU 7209046 riusciti (solo GET e SOAP Retrieve).
+Confronto con il formato dell'export e proposte per la spec della v2: `docs/v2/confronto-api-export.md`. In attesa:
+l'export di Package Manager dello stesso journey per il confronto campo per campo, e le decisioni della sezione 6.
+
 ## Ripartenza del passo 3 (journey che dipendono dal tempo): stato al checkpoint del 14 ottobre 2026, sera
 
 Passo 3 consegnato: il generatore gira sui sei export della famiglia RET_99 (2W, 3m, 4W, HC, 5d, 6w; dati del cliente,
