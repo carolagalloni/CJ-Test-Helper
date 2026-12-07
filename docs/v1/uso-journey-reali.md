@@ -106,9 +106,10 @@ scritto dal journey: è il valore di default del campo (`GetDate()`), valorizzat
 riga. Nessun altro contatto di test ha una riga in `DE_PUSH_Upsell`.
 
 Da completare dopo il wait: il passaggio dei 9 contatti da WEB a Exit on day 1 e le righe dei contatti di test in
-`DE_WEB_Churn` (Channel = WEB, casi 1-3). Gli indirizzi
-email sono non recapitabili (`@example.invalid`): l'invio di Email Offerta ed Email Recall si conferma sul tracking
-degli invii, non in una inbox.
+`DE_WEB_Churn` (Channel = WEB, casi 1-3). **Invii delle email.** Gli indirizzi dei contatti sono non recapitabili (`<chiave>@example.invalid`): le email Email
+Offerta (caso 1) ed Email Recall (caso 3) sono state inviate e sono andate in bounce, come atteso (verificato dal
+tester sul tracking degli invii). Il bounce non ha fermato i contatti: tutti e 9 sono arrivati a Controllo
+Conversione e al wait "1 day".
 
 ### 3.1 Branch non coperti: rilievi sul journey
 

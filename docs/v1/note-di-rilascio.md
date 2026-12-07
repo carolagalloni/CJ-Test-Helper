@@ -67,7 +67,8 @@ I dati generati per CJ_FASTWEB_Upsell_Gas (Copy), run R02, sono stati importati 
 la funzione Test di Journey Builder il 7 dicembre 2026: per 7 contatti su 7, che coprono i 4 casi, il percorso
 calcolato da Salesforce coincide con quello del testbook, compresi i due branch segnalati come non raggiungibili.
 Il journey è stato poi attivato: i 12 contatti sono entrati con il Run Once e il numero di contatti su ogni attività
-coincide con quello atteso, e l'Update contact ha scritto in `DE_PUSH_Upsell` i valori attesi; l'uscita da WEB dopo
+coincide con quello atteso, l'Update contact ha scritto in `DE_PUSH_Upsell` i valori attesi e le email agli indirizzi
+`@example.invalid` sono andate in bounce senza fermare i contatti; l'uscita da WEB dopo
 il wait di 1 giorno e le righe in `DE_WEB_Churn` sono ancora da verificare.
 Procedura, esiti ed evidenze (screenshot) sono in `docs/v1/uso-journey-reali.md`. Il run conferma che l'import
 accetta `True`/`False` per i Boolean, la lettura di `Between` e `GreaterThan` su un Number e l'ingresso Run Once; le

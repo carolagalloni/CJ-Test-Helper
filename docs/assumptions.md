@@ -216,6 +216,11 @@ La fine del wait "1 day" e le scritture in `DE_WEB_Churn` sono ancora da verific
   (`docs/v1/evidenze/upsell-gas-DE_PUSH_Upsell.png`). Resta da verificare in che fuso orario sono `GetDate()` e
   `{{DateTime.Now}}`.
 
+- **Riga 22, in parte**: gli indirizzi `<chiave del contatto>@example.invalid` superano il controllo EmailAddress
+  all'import (12 righe su 12 importate); al momento dell'invio le email vanno in bounce (verificato dal tester sul
+  tracking) senza fermare il contatto, che prosegue sul percorso (9 contatti su 9 a Controllo Conversione). Resta da
+  verificare l'arrivo della posta con plus-addressing, che questo journey non usa.
+
 ### Non provato da questo run
 
 - Riga 1, ordine di valutazione dei branch: in questo journey nessun contatto soddisfa due branch dello stesso split.
