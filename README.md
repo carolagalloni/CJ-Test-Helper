@@ -22,6 +22,31 @@ Versione attuale: **1.0.0, senza connessione a Salesforce**. La documentazione d
 pip install -r requirements.txt
 ```
 
+## Versione 2: journey letto da Marketing Cloud
+
+Con le variabili d'ambiente `SFMC_SUBDOMAIN`, `SFMC_CLIENT_ID`, `SFMC_CLIENT_SECRET` e `SFMC_ACCOUNT_ID` (il MID della
+business unit), lo strumento legge la struttura del journey dalle API di Marketing Cloud al posto dell'export di
+Package Manager, e produce gli stessi file. Le API sono usate in **sola lettura**: nessuna data extension, automation o
+journey viene creato o modificato, e l'import dei CSV resta un passo manuale. Regole: `docs/spec.md`, sezione
+"Version 2"; confronto con l'export e verifica sul pilota: `docs/v2/confronto-api-export.md`.
+
+- Nella pagina, lo step 1 propone "Da Marketing Cloud" con l'elenco dei journey della business unit: si sceglie il
+  journey e si prosegue come con un export. "Da un export" resta disponibile.
+- Da riga di comando:
+
+```
+python -m cjhelper --journeys
+```
+
+```
+python -m cjhelper --journey "CJ_FASTWEB_Upsell_Gas (Copy)" --out output --run-id R02
+```
+
+`--journey` accetta il nome o l'id; `--salva-export FILE` scrive anche il documento letto dalle API, per ripetere la
+generazione senza connessione. Se le credenziali non permettono di leggere il contenuto delle email (scope
+`saved_content_read`), il report lo dice: per i click non si sa se l'email contiene un link, come con un export che
+non ha l'asset.
+
 ## Avvio
 
 Dalla cartella del repository:
@@ -34,7 +59,10 @@ Il comando stampa un riepilogo e l'esito di ogni trust check. Quando elementi no
 
 | Opzione | Cosa fa |
 | --- | --- |
-| `export` | L'export JSON del package. Obbligatoria. |
+| `export` | L'export JSON del package. Obbligatoria, salvo con `--journey`. |
+| `--journey NOME` | Versione 2: legge il journey da Marketing Cloud (nome o id) al posto dell'export. |
+| `--journeys` | Versione 2: elenca i journey della business unit ed esce. |
+| `--salva-export FILE` | Con `--journey`: scrive anche il documento letto dalle API. |
 | `--out FOLDER` | Dove scrivere i file. Default `output`. |
 | `--run-id R01` | Run identifier aggiunto a ogni chiave, come in `TST_R01_C0001`. Default `R01`. |
 | `--inbox ADDRESS` | Inbox reale per i contatti che devono aprire o cliccare un'email. Default vuota. |

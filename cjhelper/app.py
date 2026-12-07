@@ -55,7 +55,7 @@ _ROOT = str(Path(__file__).resolve().parent.parent)
 if not __package__ and _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from cjhelper import loader, outputs, pipeline, tables  # noqa: E402
+from cjhelper import apisource, loader, outputs, pipeline, sfmc, tables  # noqa: E402
 from cjhelper.loader import LoadError  # noqa: E402
 from cjhelper.model import (  # noqa: E402
     ENTRY_AUTOMATION,
@@ -90,6 +90,19 @@ STEP_SETTINGS = "Impostazioni"
 STEP_GENERATE = "Genera e scarica"
 STEPPER = (("Carica", "Export del package"), ("Verifica", "Cosa è stato rilevato"),
            ("Imposta", "Valori modificabili"), ("Genera e scarica", ""))
+# Spec v2: step 1 offers the journeys of the business unit, read from the APIs, when the SFMC_* variables are set.
+STEP_SOURCE = "Scegli il journey"
+STEPPER_API = ("Scegli", "Journey da Marketing Cloud")
+SOURCE_LABEL = "Sorgente"
+SOURCE_API = "Da Marketing Cloud"
+SOURCE_FILE = "Da un export"
+JOURNEY_LABEL = "Journey della business unit"
+JOURNEY_PLACEHOLDER = "Scegli un journey"
+API_NOTE = ("La struttura del journey viene letta dalle API di Marketing Cloud in sola lettura, al posto "
+            "dell'export di Package Manager: nessuna data extension viene creata o modificata.")
+REFRESH_LABEL = "Aggiorna l'elenco"
+LISTING_TEXT = "Lettura dell'elenco dei journey da Marketing Cloud."
+READING_TEXT = "Lettura del journey da Marketing Cloud."
 UPLOAD_LABEL = "Export del package (JSON)"
 UPLOAD_NOTE = ("Il file JSON che Package Manager esporta per il journey. Viene letto in memoria e poi scartato: "
                "non viene salvato nulla.")
@@ -112,6 +125,11 @@ DETECTION_KEY = "cjhelper.detection"   # st.session_state: (file digest, Detecti
 RESULT_KEY = "cjhelper.result"         # st.session_state: StoredRun of the last generation
 PENDING_KEY = "cjhelper.pending"       # st.session_state: (file digest, Settings) from the click to the generation
 UPLOAD_KEY = "cjhelper.upload"         # the file uploader
+SOURCE_KEY = "cjhelper.source"         # spec v2: Marketing Cloud or an export
+PICK_KEY = "cjhelper.pick"             # spec v2: the journey picked in the list
+JOURNEYS_KEY = "cjhelper.journeys"     # spec v2: the journeys of the business unit (list of dicts)
+API_KEY = "cjhelper.api"               # spec v2: (journey id, document bytes, journey name) of the journey read
+API_ERROR_KEY = "cjhelper.api_error"   # spec v2: the sentence of the last failed API call
 
 # Where the page is, from the file and the session state. It decides which cards are open and what the stepper shows.
 PHASE_EMPTY = "empty"          # no file
@@ -238,6 +256,7 @@ class DetectionSummary:
     activation_choices: list[FieldRef]     # Boolean fields of the scenario-level tables
     entry_kind: str = ENTRY_AUTOMATION     # EntryEvent.kind: with Run Once, one active scenario is not offered
     exits: list[str] = field(default_factory=list)   # the exit criteria, one line each (step 3, "Exit criteria")
+    from_api: bool = False                 # spec v2: the structure was read from the APIs, not from an export
 
 
 def activity_counts(journey: Journey) -> list[tuple[str, int]]:
@@ -322,6 +341,7 @@ def summarize_detection(package: Package, table_model: TableModel) -> DetectionS
         activation_choices=activation_choices(package, table_model),
         entry_kind=outputs.entry_kind(package),
         exits=exit_lines(package),
+        from_api=(package.source or {}).get("type") == "api",
     )
 
 
@@ -606,30 +626,111 @@ def _json_error_behind(error: BaseException) -> Optional[json.JSONDecodeError]:
 # ---------------------------------------------------------------------------
 
 def main() -> None:
-    """Header, stepper and step 1; the uploaded bytes go to ``render``, which draws steps 2 to 4.
+    """Header, stepper and step 1; the bytes of the export (uploaded, or built from the APIs) go to ``render``,
+    which draws steps 2 to 4.
 
     The look is docs/brand.md's: a header with the logo, a stepper, and one card per step that closes
-    with a one-line summary once its step is done.
+    with a one-line summary once its step is done. Spec v2: with the SFMC_* variables set, step 1 offers the
+    journeys of the business unit (``_api_source``) beside the upload of an export.
     """
     st.set_page_config(page_title=TITLE, page_icon=str(ICON_FILE), layout="wide")
     st.html(STYLE_FILE)   # a .css path: Streamlit wraps it in <style>
     st.html(_header_html())
     stepper = st.empty()
-    uploaded = st.session_state.get(UPLOAD_KEY)
-    data = uploaded.getvalue() if uploaded is not None else None
-    phase = _phase(data)
-    stepper.html(_stepper_html(phase))   # drawn now, so that it shows during a generation too
-    if uploaded is None:
-        summary = _md("il file JSON che Package Manager esporta per il journey")
+    api = sfmc.credentials_available() and st.session_state.get(SOURCE_KEY, SOURCE_API) == SOURCE_API
+    first = STEPPER_API if api else STEPPER[0]
+    if api:
+        read = st.session_state.get(API_KEY)
+        data = read[1] if read is not None else None
+        summary = _md(read[2]) if read is not None else _md("un journey della business unit, letto da Marketing Cloud")
     else:
-        summary = _md(f"{uploaded.name} · {_size_text(len(data))}")
-    with _card(1, "upload", STEP_UPLOAD, summary, expanded=phase in (PHASE_EMPTY, PHASE_ERROR),
-               state="now" if phase in (PHASE_EMPTY, PHASE_ERROR) else "done"):
-        st.file_uploader(UPLOAD_LABEL, key=UPLOAD_KEY)
-        st.caption(_md(UPLOAD_NOTE))
+        uploaded = st.session_state.get(UPLOAD_KEY)
+        data = uploaded.getvalue() if uploaded is not None else None
+        summary = (_md("il file JSON che Package Manager esporta per il journey") if uploaded is None
+                   else _md(f"{uploaded.name} · {_size_text(len(data))}"))
+    phase = _phase(data)
+    stepper.html(_stepper_html(phase, first))   # drawn now, so that it shows during a generation too
+    open_first = phase in (PHASE_EMPTY, PHASE_ERROR)
+    with _card(1, "upload", STEP_SOURCE if sfmc.credentials_available() else STEP_UPLOAD, summary,
+               expanded=open_first, state="now" if open_first else "done"):
+        if sfmc.credentials_available():
+            st.radio(SOURCE_LABEL, (SOURCE_API, SOURCE_FILE), key=SOURCE_KEY, horizontal=True,
+                     label_visibility="collapsed")
+        if api:
+            _api_source()
+        else:
+            st.file_uploader(UPLOAD_LABEL, key=UPLOAD_KEY)
+            st.caption(_md(UPLOAD_NOTE))
     final = render(data)
     if final != phase:
-        stepper.html(_stepper_html(final))
+        stepper.html(_stepper_html(final, first))
+
+
+def journey_label(choice: Mapping[str, Any]) -> str:
+    """One line of the journey list: name, version, status and last change, as the APIs give them."""
+    parts = [str(choice.get("name") or choice.get("id"))]
+    if choice.get("version") is not None:
+        parts.append(f"versione {choice['version']}")
+    if choice.get("status"):
+        parts.append(str(choice["status"]))
+    if choice.get("modified"):
+        parts.append(f"modificato {choice['modified']}")
+    return " · ".join(parts)
+
+
+def api_client() -> sfmc.SfmcClient:
+    """The read-only client of the business unit in SFMC_ACCOUNT_ID (one per session: the token is reused)."""
+    client = st.session_state.get("cjhelper.client")
+    if client is None:
+        client = sfmc.SfmcClient(sfmc.Credentials.from_env())
+        st.session_state["cjhelper.client"] = client
+    return client
+
+
+def _api_source() -> None:
+    """Spec v2: the list of the journeys of the business unit; picking one reads it from the APIs (read-only) and
+    builds the export-shaped document that steps 2 to 4 take like an uploaded file."""
+    choices = st.session_state.get(JOURNEYS_KEY)
+    if choices is None:
+        try:
+            with st.spinner(LISTING_TEXT):
+                choices = apisource.journey_choices(api_client())
+        except sfmc.SfmcError as error:
+            st.error(_md(f"{error} Controlla le variabili SFMC_* e riprova con {REFRESH_LABEL}."))
+            choices = []
+        else:
+            st.session_state[JOURNEYS_KEY] = choices
+    by_id = {choice["id"]: choice for choice in choices}
+    picked = st.selectbox(f"{JOURNEY_LABEL} {sfmc.Credentials.from_env().account_id}", list(by_id), index=None,
+                          key=PICK_KEY, placeholder=JOURNEY_PLACEHOLDER,
+                          format_func=lambda journey_id: journey_label(by_id.get(journey_id, {"id": journey_id})))
+    with st.container(horizontal=True, vertical_alignment="center", gap="medium"):
+        if st.button(REFRESH_LABEL):
+            st.session_state.pop(JOURNEYS_KEY, None)
+            st.rerun()
+        st.caption(_md(f"{len(choices)} journey. {API_NOTE}"))
+    read = st.session_state.get(API_KEY)
+    if picked is None:
+        if read is not None:
+            st.session_state.pop(API_KEY, None)
+            st.rerun()
+        return
+    if read is not None and read[0] == picked:
+        return
+    error = st.session_state.get(API_ERROR_KEY)
+    if error is not None and error[0] == picked:
+        st.error(_md(error[1]))
+        return
+    try:
+        with st.spinner(READING_TEXT):
+            document = apisource.build_export(api_client(), picked)
+    except sfmc.SfmcError as failure:
+        st.session_state[API_ERROR_KEY] = (picked, f"Il journey non è stato letto: {failure}")
+        st.session_state.pop(API_KEY, None)
+        st.rerun()
+    st.session_state.pop(API_ERROR_KEY, None)
+    st.session_state[API_KEY] = (picked, apisource.export_bytes(document), str(document.get("name") or picked))
+    st.rerun()
 
 
 def render(data: Optional[bytes]) -> str:
@@ -850,13 +951,13 @@ def _show_detection(summary: DetectionSummary) -> None:
         _label("Criteri di uscita")
         _show_list(summary.exits, empty="")
     if summary.warnings:
-        with st.expander(f"Warning trovati nell'export ({len(summary.warnings)})"):
+        with st.expander(f"Warning trovati {_where(summary)} ({len(summary.warnings)})"):
             _show_list(summary.warnings, empty="")
             if summary.ids_left_out:
                 st.caption(_md(f"{outputs.REPORT_FILE} elenca le attività coinvolte, una volta generati i dati di "
                                "test."))
     else:
-        st.caption("Nessun warning nell'export.")
+        st.caption(f"Nessun warning {_where(summary)}.")
 
 
 def _settings_form(summary: DetectionSummary, running: bool) -> tuple[Settings, bool]:
@@ -981,6 +1082,11 @@ def _show_failure(message: str, details: str) -> None:
 # Small text helpers
 # ---------------------------------------------------------------------------
 
+def _where(summary: DetectionSummary) -> str:
+    """Where the warnings of step 2 come from: the export, or (spec v2) the reading from Marketing Cloud."""
+    return "nella lettura da Marketing Cloud" if summary.from_api else "nell'export"
+
+
 def _md(text: str) -> str:
     """Text shown through Markdown exactly as written: Markdown characters are escaped."""
     return _MARKDOWN_SPECIAL.sub(r"\\\1", text)
@@ -1007,8 +1113,9 @@ def _header_html() -> str:
             f'<div class="cj-rule"></div>')
 
 
-def _stepper_html(phase: str) -> str:
-    """The four steps in a row: done, now (the step the tester is on) or todo."""
+def _stepper_html(phase: str, first: tuple[str, str] = STEPPER[0]) -> str:
+    """The four steps in a row: done, now (the step the tester is on) or todo. ``first`` names step 1 (spec v2:
+    the journey from Marketing Cloud or the export)."""
     if phase in (PHASE_EMPTY, PHASE_ERROR):
         states = ["now", "todo", "todo", "todo"]
     elif phase == PHASE_REVIEW:
@@ -1017,7 +1124,7 @@ def _stepper_html(phase: str) -> str:
         states = ["done", "done", "done", "now"]
     last = {PHASE_RUNNING: "In corso", PHASE_DONE: "Completato", PHASE_FAILED: "Non riuscita"}.get(phase, "Da avviare")
     cells = []
-    for number, ((name, note), state) in enumerate(zip(STEPPER, states), start=1):
+    for number, ((name, note), state) in enumerate(zip((first,) + STEPPER[1:], states), start=1):
         cells.append(f'<div class="{state}"><span class="cj-num">{number:02d}</span>'
                      f'<b>{_html(name)}</b>{_html(note or last)}</div>')
     return f'<div class="cj-stepper">{"".join(cells)}</div>'

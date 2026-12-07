@@ -103,6 +103,8 @@ def test_engagement_verdicts():
     assert graph.engagement_verdict(j.activities["ENG-1"], st, emails, j).possible
     v = graph.engagement_verdict(j.activities["ENG-2"], st, emails, j)
     assert not v.possible and "non contiene link" in v.reason
+    v = graph.engagement_verdict(j.activities["ENG-2"], st, {}, j)      # content not available (spec v2)
+    assert not v.possible and "non è disponibile" in v.reason and "non si sa" in v.reason
     v = graph.engagement_verdict(j.activities["ENG-3"], st, emails, j)
     assert not v.possible and "non viene inviata" in v.reason
     # taking an outcome after a choice continues the walk

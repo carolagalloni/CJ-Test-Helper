@@ -106,7 +106,38 @@ Differenze di dettaglio sulle data extension (osservate via SOAP):
 3. **DE di supporto del Test.** Journey Builder ha creato `DE_Nuovenergie_CJ_Upselling_GAS_COPY_SimulationSupportDE_7870`
    alle 11:16, cioè all'ora del Test (osservato). Una v2 che legge le DE per nome dovrà ignorarle.
 
-## 6. Proposte per la spec v2 (da decidere con il team)
+## 6. Decisioni e realizzazione (7 dicembre 2026, sera)
+
+Decisioni dell'utente: la v2 **non popola nessuna data extension**; deve risparmiare lo step dell'export di Package
+Manager e produrre lo stesso risultato; dalla pagina si sceglie il journey da un elenco. Regole: `docs/spec.md`,
+"Version 2: structure read from Marketing Cloud".
+
+Realizzazione:
+
+- `cjhelper/sfmc.py`: client in sola lettura (token, `GET` REST, `Retrieve` SOAP; nessun metodo che scrive).
+- `cjhelper/apisource.py`: dal journey scelto costruisce un documento con la forma dell'export (journey, event
+  definition, automation e query dell'entry, data extension con i campi, attribute set e relazioni lette dalle
+  condizioni, asset email quando leggibili) e lo passa allo stesso loader.
+- Pagina: step 1 "Scegli il journey", con l'elenco dei journey della business unit; riga di comando `--journeys`,
+  `--journey`, `--salva-export`.
+
+Verifica sul pilota `CJ_SkYDE_NCRM_Demo_final`, presente in BU 7209046 con lo stesso id dell'export di `fixtures/`
+(versione 6 in entrambi): con le stesse impostazioni e la stessa ora di generazione, i 4 CSV, `scenarios.csv` e
+`testbook.xlsx` sono **identici** a quelli prodotti dall'export; `report.md` differisce solo nella riga della sorgente
+e nell'avviso sul contenuto email non leggibile (test dal vivo `tests/test_api_pilot.py`, con `CJ_LIVE=1`). Gli altri
+journey FASTWEB letti dalle API danno gli stessi numeri di `docs/v1/uso-journey-reali.md`: Upsell Gas (Copy) 1/4/12,
+7 branch coperti e 2 no; Churn Prevention (Copy) 1/12/36, 21 coperti di cui 4 con azione manuale; Upsell Gas
+Confirmation 1/2/6, 3 coperti e 1 no. Lettura: da 6 a 16 chiamate, da 2 a 6 secondi.
+
+Assunzioni (anche nella spec): la tabella di un attribute set è la data extension con lo stesso nome; un campo SOAP
+senza `IsRequired` ammette null; le relazioni hanno il nome "sinistra -> destra" (gruppo: "gruppo <- set").
+
+Resta aperto: lo scope `saved_content_read` per leggere il contenuto delle email (oggi 403); senza, per i branch di
+click non si sa se l'email contiene un link, e il report lo dice come motivo del branch non coperto. Sul pilota il
+risultato non cambia perché l'email Demo Sky, letta dall'export, non contiene link: i suoi branch di click sono
+comunque non coperti.
+
+## 6b. Proposte iniziali per la spec v2 (superate dalla sezione 6)
 
 1. **Sorgente della struttura**: le API come alternativa all'export, con lo stesso modello interno
    (`cjhelper/model.py`), così coverage, generazione e trust check restano invariati. Il loader dell'export resta

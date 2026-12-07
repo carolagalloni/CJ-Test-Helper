@@ -111,6 +111,14 @@ def _step_content(at) -> list:
             + list(at.selectbox) + cards + list(at.get("download_button")))
 
 
+@pytest.fixture(autouse=True)
+def _no_marketing_cloud(monkeypatch):
+    """The page offers Marketing Cloud only with the SFMC_* variables set (spec v2): the tests of version 1 run
+    without them, whatever the environment holds; the tests of the API source set them on purpose."""
+    for name in ("SFMC_SUBDOMAIN", "SFMC_CLIENT_ID", "SFMC_CLIENT_SECRET", "SFMC_ACCOUNT_ID"):
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture(scope="module")
 def pilot_bytes() -> bytes:
     return PILOT.read_bytes()
@@ -732,3 +740,90 @@ def test_generate_on_pilot_then_download_without_generating_again(pilot_bytes, m
     assert len(calls) == 1                     # the download reran the page, not the generation
     assert at.session_state[app.RESULT_KEY] is stored
     assert len(at.get("download_button")) == 1
+
+
+# ---------------------------------------------------------------------------
+# Spec v2: the journey picked from Marketing Cloud (no network: apisource is replaced)
+# ---------------------------------------------------------------------------
+
+PILOT_ID = "d6f303cc-045f-47b9-81fe-1a582c970df5"
+CHOICES = [{"id": "other", "name": "Altro journey", "version": 1, "status": "Draft", "modified": "2026-01-02 03:04"},
+           {"id": PILOT_ID, "name": PILOT_JOURNEY, "version": 6, "status": "Draft", "modified": "2026-02-10 10:26"}]
+
+
+@pytest.fixture
+def marketing_cloud(monkeypatch, pilot_bytes):
+    """SFMC_* set, a fake list of journeys, and the pilot export standing for what the APIs give."""
+    for name, value in (("SFMC_SUBDOMAIN", "sub"), ("SFMC_CLIENT_ID", "id"), ("SFMC_CLIENT_SECRET", "secret"),
+                        ("SFMC_ACCOUNT_ID", "7209046")):
+        monkeypatch.setenv(name, value)
+    reads = []
+
+    def build(client, journey_id):
+        reads.append(journey_id)
+        if journey_id != PILOT_ID:
+            raise app.sfmc.SfmcError(f"/interaction/v1/interactions/{journey_id} non esiste in questa business "
+                                     "unit (HTTP 404).", 404)
+        document = json.loads(pilot_bytes)
+        document["name"] = PILOT_JOURNEY                # the APIs give the journey name, not a package name
+        document["source"] = {"type": "api", "businessUnit": "7209046", "version": 6, "status": "Draft",
+                              "modifiedDate": "2026-02-10T10:26:04"}
+        return document
+
+    monkeypatch.setattr(app.apisource, "journey_choices", lambda client: list(CHOICES))
+    monkeypatch.setattr(app.apisource, "build_export", build)
+    monkeypatch.setattr(app, "api_client", lambda: object())
+    return reads
+
+
+def test_with_credentials_step_one_lists_the_journeys(marketing_cloud):
+    at = AppTest.from_file(str(APP_FILE)).run(timeout=TIMEOUT)
+    assert not at.exception and not at.error
+    html = _html_bodies(at)
+    assert '<div class="now"><span class="cj-num">01</span><b>Scegli</b>Journey da Marketing Cloud' in html
+    assert _cards(at) == [f"**{app.STEP_SOURCE}** un journey della business unit, letto da Marketing Cloud"]
+    (picker,) = at.selectbox
+    assert picker.label == f"{app.JOURNEY_LABEL} 7209046" and picker.value is None
+    assert [picker.format_func(option) for option in picker.options] == [
+        "Altro journey · versione 1 · Draft · modificato 2026-01-02 03:04",
+        f"{PILOT_JOURNEY} · versione 6 · Draft · modificato 2026-02-10 10:26"]
+    assert at.radio[0].value == app.SOURCE_API
+    assert any(app.API_NOTE in caption for caption in _captions(at))
+    assert not at.get("file_uploader")
+    assert marketing_cloud == []                        # nothing is read before a journey is picked
+
+
+def test_picking_a_journey_reads_it_and_opens_the_review(marketing_cloud):
+    at = AppTest.from_file(str(APP_FILE)).run(timeout=TIMEOUT)
+    at.selectbox[0].select(PILOT_ID).run(timeout=TIMEOUT)
+    assert not at.exception and not at.error
+    assert marketing_cloud == [PILOT_ID]
+    assert _cards(at)[0] == f"**{app.STEP_SOURCE}** {PILOT_JOURNEY}"
+    assert _plain(_card(at, app.STEP_REVIEW).label).startswith(f"**{app.STEP_REVIEW}** {PILOT_JOURNEY}")
+    assert "Warning trovati nella lettura da Marketing Cloud" in " ".join(e.label for e in at.expander)
+    at.run(timeout=TIMEOUT)                             # a new run does not read again
+    assert marketing_cloud == [PILOT_ID]
+
+
+def test_a_journey_that_cannot_be_read_shows_one_sentence(marketing_cloud):
+    at = AppTest.from_file(str(APP_FILE)).run(timeout=TIMEOUT)
+    at.selectbox[0].select("other").run(timeout=TIMEOUT)
+    assert not at.exception
+    assert [_plain(e.value) for e in at.error] == [
+        "Il journey non è stato letto: /interaction/v1/interactions/other non esiste in questa business unit "
+        "(HTTP 404)."]
+    assert _cards(at) == [f"**{app.STEP_SOURCE}** un journey della business unit, letto da Marketing Cloud"]
+
+
+def test_the_export_upload_stays_available(marketing_cloud):
+    at = AppTest.from_file(str(APP_FILE)).run(timeout=TIMEOUT)
+    at.radio[0].set_value(app.SOURCE_FILE).run(timeout=TIMEOUT)
+    assert not at.exception
+    assert [u.label for u in at.get("file_uploader")] == [app.UPLOAD_LABEL]
+    assert not at.selectbox
+
+
+def test_journey_label():
+    assert app.journey_label({"id": "x", "name": "CJ", "version": 2, "status": "Published",
+                              "modified": "2026-12-07 11:42"}) == "CJ · versione 2 · Published · modificato 2026-12-07 11:42"
+    assert app.journey_label({"id": "x"}) == "x"

@@ -353,6 +353,9 @@ def engagement_verdict(activity: Activity, state: WalkState, emails: dict[str, E
         asset = emails.get(email.email_asset_id) if email is not None and email.email_asset_id else None
         if asset is None or not asset.has_link:
             name = email.email_name if email is not None and email.email_name else ref
+            if asset is None:   # spec v2, "Honest outcomes": content not readable is not "no link"
+                return EngagementVerdict(False, f"il contenuto dell'email di riferimento '{name}' non è disponibile, "
+                                                "quindi non si sa se contiene link da cliccare")
             return EngagementVerdict(False, f"l'email di riferimento '{name}' non contiene link da cliccare")
     return EngagementVerdict(True)
 

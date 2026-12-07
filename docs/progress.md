@@ -8,6 +8,12 @@ Token e lettura via API di CJ_FASTWEB_Upsell_Gas (Copy) nella BU 7209046 riuscit
 Confronto con il formato dell'export e proposte per la spec della v2: `docs/v2/confronto-api-export.md`. In attesa:
 l'export di Package Manager dello stesso journey per il confronto campo per campo, e le decisioni della sezione 6.
 
+Sera: decisioni dell'utente (nessuna DE popolata, stesso risultato dell'export, scelta del journey da elenco) applicate.
+Spec: "Version 2: structure read from Marketing Cloud". Codice: `cjhelper/sfmc.py` (client in sola lettura),
+`cjhelper/apisource.py` (documento con la forma dell'export), step 1 della pagina e `--journey`/`--journeys` nella
+riga di comando. Pilota dalle API: CSV, `scenarios.csv` e testbook identici all'export (`tests/test_api_pilot.py`,
+dal vivo con `CJ_LIVE=1`). Aperto: scope `saved_content_read` per il contenuto delle email.
+
 ## Ripartenza del passo 3 (journey che dipendono dal tempo): stato al checkpoint del 14 ottobre 2026, sera
 
 Passo 3 consegnato: il generatore gira sui sei export della famiglia RET_99 (2W, 3m, 4W, HC, 5d, 6w; dati del cliente,

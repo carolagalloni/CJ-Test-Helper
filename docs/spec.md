@@ -584,8 +584,9 @@ Version 1 (upload of an export) stays available unchanged.
   data generation, outputs and trust checks are those of version 1.
 - "Same result" is measured on the pilot, which exists in the test business unit with the id of the export in
   `fixtures/`: with the same settings and generation time, the CSVs and `scenarios.csv` built from the API are
-  identical byte for byte to those built from the export. `report.md` may differ only in the source line and in
-  warnings tied to the source (Package Manager issues, content not readable).
+  identical byte for byte to those built from the export. `report.md` may differ only in the source line, in
+  warnings tied to the source (Package Manager issues, content not readable) and, when the email content is not
+  readable, in the reason given for a click branch ("content not available" instead of "no link").
 
 ### What is read, and from where
 

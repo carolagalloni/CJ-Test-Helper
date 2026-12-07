@@ -290,3 +290,22 @@ def test_a_journey_that_cannot_be_read_is_an_error():
 def test_journey_choices_for_the_picker():
     assert journey_choices(FakeClient()) == [
         {"id": "j1", "name": "CJ_Test", "version": 3, "status": "Draft", "modified": "2026-12-01 10:20"}]
+
+
+def test_command_line_picks_a_journey_by_id_or_name():
+    from cjhelper.__main__ import _pick_journey
+    choices = [{"id": "1", "name": "CJ_A"}, {"id": "2", "name": "cj_b"}, {"id": "3", "name": "Twin"},
+               {"id": "4", "name": "Twin"}]
+    assert _pick_journey(choices, "2") == "2"
+    assert _pick_journey(choices, "CJ_A") == "1"
+    assert _pick_journey(choices, "CJ_B") == "2"
+    with pytest.raises(SfmcError, match="2 journey si chiamano"):
+        _pick_journey(choices, "Twin")
+    with pytest.raises(SfmcError, match="Nessun journey"):
+        _pick_journey(choices, "nessuno")
+
+
+def test_command_line_without_export_or_journey_is_an_error(capsys):
+    from cjhelper.__main__ import main
+    assert main([]) == 1
+    assert "--journey" in capsys.readouterr().err
