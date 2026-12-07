@@ -2,6 +2,26 @@
 
 Si riparte da questo file. Spec: `docs/spec.md`. Contratto: `docs/plan.md`. Disegno del passo 3: `docs/design-passo3.md`.
 
+## Versione 1.0 (senza connessione): stato al 7 dicembre 2026
+
+Versione 1.0.0 chiusa e documentata in `docs/v1/` (disegno della soluzione, manuale d'uso, uso su un journey reale,
+note di rilascio con lo stato rispetto ai cinque criteri dell'obiettivo). Codice del generatore invariato rispetto al
+passo 3, salvo `__version__`.
+
+- Quattro journey reali di clienti (tre FASTWEB e TEST_CJ_TP, export tenuti fuori dal repository) girano con 7/7
+  trust check. TEST_CJ_TP ha una relazione di Contact Builder mancante nell'export (errore di Package Manager).
+- Primo uso in business unit (7209046): CJ_FASTWEB_Upsell_Gas (Copy), run R02, funzione Test di Journey Builder,
+  4 casi su 4 e 7 contatti su 7 con il percorso atteso; screenshot in `docs/v1/evidenze/`. Assunzioni confermate in
+  parte: `docs/assumptions.md`, "Verifiche sul primo journey reale".
+- Da fare per completare la v1: attivazione del journey (invii, valori scritti, wait); merge su `main` e tag
+  `v1.0.0`.
+
+Versione 2 (con connessione, criterio 4 dell'obiettivo): non iniziata. La spec esclude oggi il collegamento a
+Salesforce, quindi serve prima una nuova sezione della spec approvata. Accesso: Installed Package sull'istanza
+`mcslwyf9y0-qv5zwn5q957bnxs0q`, BU 7209046; la rete dell'ambiente cloud verso `*.marketingcloudapis.com` è aperta,
+le credenziali vanno nelle variabili d'ambiente `SFMC_CLIENT_ID`, `SFMC_CLIENT_SECRET`, `SFMC_SUBDOMAIN`,
+`SFMC_ACCOUNT_ID` (mai nel repository) e sono visibili solo in una sessione avviata dopo averle impostate.
+
 ## Ripartenza del passo 3 (journey che dipendono dal tempo): stato al checkpoint del 14 ottobre 2026, sera
 
 Passo 3 consegnato: il generatore gira sui sei export della famiglia RET_99 (2W, 3m, 4W, HC, 5d, 6w; dati del cliente,

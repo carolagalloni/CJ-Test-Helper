@@ -183,3 +183,34 @@ Il report li riporta come rilievi sul journey. Sono fatti dell'export, non assun
 - La data extension CampaignMember è sincronizzata (managed): il suo CSV si importa come gli altri, il report dice solo che le righe arriveranno anche dalla sincronizzazione (fatto confermato dal team, era la riga 57).
 - Gli split chiamati "Booked?", "MP", "LI", "DOI" e "MCL" hanno lo stesso nome ma condizioni diverse.
 - Uno split ripetuto ha un remainder che nessun contatto può raggiungere.
+
+## Verifiche sul primo journey reale (7 dicembre 2026)
+
+Dati generati con la v1.0 (run identifier R02) per il journey CJ_FASTWEB_Upsell_Gas (Copy), importati nella business
+unit 7209046 e verificati con la funzione Test di Journey Builder: per 7 contatti su 7, che coprono i 4 casi, il
+percorso calcolato da Salesforce coincide con quello atteso. Procedura ed evidenze in `docs/v1/uso-journey-reali.md`.
+
+La funzione Test calcola il percorso senza attivare il journey: conferma come Salesforce legge i valori importati e
+valuta le condizioni, non i tempi, gli invii né le scritture.
+
+### Confermato
+
+- **Riga 4, in parte**: l'import accetta un CSV UTF-8 separato da virgole con le intestazioni con i nomi esatti dei
+  campi, e `True`/`False` per i Boolean (`HasMarketingConsent`). Resta da verificare il formato delle date
+  `YYYY-MM-DD HH:MM`: il CSV di questo journey non ha campi Date.
+- **Riga 8, in parte**: `Is true` su un Boolean importato come `True` è soddisfatto, e un Boolean `False` lo manda sul
+  remainder. Verificato su una condizione Journey Data (`Event.<chiave>.HasMarketingConsent`).
+- **`Between` e `GreaterThan` su un campo Number** (`ChannelPreference`): 16 soddisfa `GreaterThan 15`, 11 soddisfa
+  `Between 8|15`, 7 non soddisfa nessuno dei due e prende il remainder. Gli estremi di `Between` (riga 36) non sono
+  stati provati, perché i valori di coverage stanno dentro gli intervalli.
+- **Rilievo sul journey**: le condizioni `SubscriberKey IsNotNull` e `SubscriberKey IsNull` (riga 43) danno
+  il risultato atteso: tutti i contatti passano da Conversione_Mancata e da NO Open Push.
+
+### Non provato da questo run
+
+- Riga 1, ordine di valutazione dei branch: in questo journey nessun contatto soddisfa due branch dello stesso split.
+- Ingresso Run Once e modalità OnceAndDone: il journey non è stato attivato.
+- Le righe di "Da controllare per primi" (ingresso con automation, retention, maiuscole e minuscole, Boolean vuoti,
+  tracciamento delle open): questo journey non le attiva o non le mette alla prova.
+
+Il generatore non cambia: le righe confermate solo in parte restano nella sezione "Assunzioni" di `report.md`.
