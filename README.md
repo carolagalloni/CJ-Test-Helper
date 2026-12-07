@@ -13,6 +13,7 @@ Versione attuale: **2.0.0, con e senza API**. Nella pagina, allo step 1, si sceg
 | `docs/v1/disegno-soluzione.md` | Logica di derivazione dei casi di test, mappa delle data extension coinvolte, regole di generazione dei dati fittizi |
 | `docs/v1/manuale-uso.md` | Manuale d'uso per chi prepara ed esegue i test |
 | `docs/v1/uso-journey-reali.md` | Uso su un journey reale in business unit: casi, esiti ed evidenze |
+| `docs/v1/journey-dimostrativo.md` | Come costruire in BU un journey dimostrativo più complesso |
 | `docs/v1/note-di-rilascio.md` | Note della versione 1.0.0 |
 
 ## Requisiti e installazione
@@ -46,6 +47,10 @@ python -m cjhelper --journeys
 python -m cjhelper --journey "CJ_FASTWEB_Upsell_Gas (Copy)" --out output --run-id R02
 ```
 
+Sulla pagina pubblicata (Streamlit Community Cloud) le quattro variabili vanno nei secrets dell'app (Settings,
+Secrets), come chiavi di primo livello, per esempio `SFMC_ACCOUNT_ID = "7209046"`: Streamlit le espone come variabili
+d'ambiente. Senza, la pagina offre solo la scelta senza API e spiega cosa manca.
+
 `--journey` accetta il nome o l'id; `--salva-export FILE` scrive anche il documento letto dalle API, per ripetere la
 generazione senza connessione. Se le credenziali non permettono di leggere il contenuto delle email (scope
 `saved_content_read`), il report lo dice: per i click non si sa se l'email contiene un link, come con un export che
@@ -53,7 +58,8 @@ non ha l'asset.
 
 ## Avvio
 
-Dalla cartella del repository:
+La pagina è pubblicata, con accesso riservato al team, su https://cj-app.streamlit.app/ (login richiesto). Per usarla
+in locale o dalla riga di comando, dalla cartella del repository:
 
 ```
 python -m cjhelper "fixtures/CJ template complesso-v1.json" --out output --inbox name@example.com

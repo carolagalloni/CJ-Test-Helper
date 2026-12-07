@@ -11,8 +11,11 @@ API di Marketing Cloud. Nella pagina, allo step 1, il tester sceglie se usare le
 Da lì in poi le due strade sono la stessa: stesso loader, stessa coverage, stessi dati, stessi trust check, stessi
 file. In entrambe lo strumento **non popola alcuna data extension**: l'import dei CSV resta un passo manuale.
 
-La versione 1.0.0 senza connessione resta consegnabile da sola: è il tag `v1.0.0` del repository, con la sua
-documentazione in `docs/v1/` (invariata).
+La versione 1.0.0 senza connessione resta consegnabile da sola: è il tag `v1.0.0` del repository (lo stato di `main`
+prima della v2, commit 32810c9), con la sua documentazione in `docs/v1/` (invariata).
+
+Pagina pubblicata: https://cj-app.streamlit.app/ (accesso riservato). Per la scelta con le API, le variabili `SFMC_*`
+vanno nei secrets dell'app su Streamlit Community Cloud, come chiavi di primo livello.
 
 ## Documentazione
 
@@ -56,7 +59,7 @@ Test automatico: `tests/test_api_pilot.py` (dal vivo, con `CJ_LIVE=1`).
 
 | Journey | Versione 1 (export, `docs/v1/uso-journey-reali.md`) | Versione 2 (API) | Esito in BU |
 | --- | --- | --- | --- |
-| CJ_FASTWEB_Upsell_Gas (Copy) | 1 / 4 / 12; 7 branch coperti, 2 non coperti | 1 / 4 / 12; 7 coperti, 2 non coperti | 4 casi su 4 e 7 contatti su 7 sul percorso atteso (funzione Test di Journey Builder, 7 dicembre 2026, evidenze in `docs/v1/evidenze/`) |
+| CJ_FASTWEB_Upsell_Gas (Copy) | 1 / 4 / 12; 7 branch coperti, 2 non coperti | 1 / 4 / 12; 7 coperti, 2 non coperti | 4 casi su 4 e 7 contatti su 7 sul percorso atteso con la funzione Test; poi attivato: 12 contatti entrati, conteggi per attività come attesi, righe in `DE_PUSH_Upsell` come attese (7 dicembre 2026, evidenze in `docs/v1/evidenze/`) |
 | CJ_FASTWEB_Churn_Prevention (Copy) | 1 / 12 / 36; 21 coperti di cui 4 con azione manuale | 1 / 12 / 36; 21 coperti di cui 4 con azione manuale | Non eseguito in BU: piano di test |
 | CJ_FASTWEB_Upsell_Gas_Confirmation | 1 / 2 / 6; 3 coperti, 1 non coperto | 1 / 2 / 6; 3 coperti, 1 non coperto | Non eseguito in BU: entry da form CloudPages |
 | TEST_CJ_TP | 1 / 1 / 3; 2 non coperti | Non presente nella BU 7209046 | - |

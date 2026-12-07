@@ -34,11 +34,14 @@ pip install -r requirements.txt
 
 ### 3.1 Dalla pagina
 
+La pagina è pubblicata, con accesso riservato al team, su **https://cj-app.streamlit.app/** (login richiesto).
+In alternativa si avvia in locale dalla cartella del repository:
+
 ```bash
 streamlit run cjhelper/app.py
 ```
 
-La pagina si apre nel browser e guida in quattro passi:
+La pagina guida in quattro passi:
 
 1. **Carica l'export**: scegli il file JSON prodotto da Package Manager.
 2. **Verifica il rilevamento**: nome del journey, attività per tipo, data extension con il loro ruolo, warning

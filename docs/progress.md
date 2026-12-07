@@ -14,6 +14,32 @@ Spec: "Version 2: structure read from Marketing Cloud". Codice: `cjhelper/sfmc.p
 riga di comando. Pilota dalle API: CSV, `scenarios.csv` e testbook identici all'export (`tests/test_api_pilot.py`,
 dal vivo con `CJ_LIVE=1`). Aperto: scope `saved_content_read` per il contenuto delle email.
 
+Versione 2.0.0: v1 e v2 insieme; nella pagina lo step 1 offre sempre "Senza API: carica l'export" e "Con le API:
+scegli da Marketing Cloud". Note: `docs/v2/note-di-rilascio.md`. Tag `v1.0.0` (commit 32810c9, `main` prima della v2) e `v2.0.0` creati in
+locale: la sessione non può pubblicare tag, vanno creati da chi ha accesso al repository.
+
+## Versione 1.0 (senza connessione): stato al 7 dicembre 2026
+
+Versione 1.0.0 chiusa e documentata in `docs/v1/` (disegno della soluzione, manuale d'uso, uso su un journey reale,
+note di rilascio con lo stato rispetto ai cinque criteri dell'obiettivo). Codice del generatore invariato rispetto al
+passo 3, salvo `__version__`.
+
+- Quattro journey reali di clienti (tre FASTWEB e TEST_CJ_TP, export tenuti fuori dal repository) girano con 7/7
+  trust check. TEST_CJ_TP ha una relazione di Contact Builder mancante nell'export (errore di Package Manager).
+- Primo uso in business unit (7209046): CJ_FASTWEB_Upsell_Gas (Copy), run R02, funzione Test di Journey Builder,
+  4 casi su 4 e 7 contatti su 7 con il percorso atteso; screenshot in `docs/v1/evidenze/`. Assunzioni confermate in
+  parte: `docs/assumptions.md`, "Verifiche sul primo journey reale".
+- Journey attivato: 12 contatti entrati, conteggi su ogni attività come attesi (`docs/v1/evidenze/upsell-gas-attivazione-*.png`).
+- `DE_PUSH_Upsell`: righe di C0007-C0009 come attese (`docs/v1/evidenze/upsell-gas-DE_PUSH_Upsell.png`).
+- Da fare per completare la v1: dopo il wait di 1 giorno, uscita da WEB e righe in `DE_WEB_Churn`;
+  merge su `main` e tag `v1.0.0`.
+
+Versione 2 (con connessione, criterio 4 dell'obiettivo): fatta, vedi la sezione qui sopra; la spec ha la sezione
+"Version 2" decisa dall'utente il 7 dicembre. Accesso: Installed Package sull'istanza
+`mcslwyf9y0-qv5zwn5q957bnxs0q`, BU 7209046; la rete dell'ambiente cloud verso `*.marketingcloudapis.com` è aperta,
+le credenziali vanno nelle variabili d'ambiente `SFMC_CLIENT_ID`, `SFMC_CLIENT_SECRET`, `SFMC_SUBDOMAIN`,
+`SFMC_ACCOUNT_ID` (mai nel repository) e sono visibili solo in una sessione avviata dopo averle impostate.
+
 ## Ripartenza del passo 3 (journey che dipendono dal tempo): stato al checkpoint del 14 ottobre 2026, sera
 
 Passo 3 consegnato: il generatore gira sui sei export della famiglia RET_99 (2W, 3m, 4W, HC, 5d, 6w; dati del cliente,
