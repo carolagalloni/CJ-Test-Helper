@@ -13,8 +13,9 @@ passo 3, salvo `__version__`.
 - Primo uso in business unit (7209046): CJ_FASTWEB_Upsell_Gas (Copy), run R02, funzione Test di Journey Builder,
   4 casi su 4 e 7 contatti su 7 con il percorso atteso; screenshot in `docs/v1/evidenze/`. Assunzioni confermate in
   parte: `docs/assumptions.md`, "Verifiche sul primo journey reale".
-- Da fare per completare la v1: attivazione del journey (invii, valori scritti, wait); merge su `main` e tag
-  `v1.0.0`.
+- Journey attivato: 12 contatti entrati, conteggi su ogni attività come attesi (`docs/v1/evidenze/upsell-gas-attivazione-*.png`).
+- Da fare per completare la v1: dopo il wait di 1 giorno, uscita da WEB e righe in `DE_WEB_Churn` e `DE_PUSH_Upsell`;
+  merge su `main` e tag `v1.0.0`.
 
 Versione 2 (con connessione, criterio 4 dell'obiettivo): non iniziata. La spec esclude oggi il collegamento a
 Salesforce, quindi serve prima una nuova sezione della spec approvata. Accesso: Installed Package sull'istanza

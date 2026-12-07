@@ -190,8 +190,8 @@ Dati generati con la v1.0 (run identifier R02) per il journey CJ_FASTWEB_Upsell_
 unit 7209046 e verificati con la funzione Test di Journey Builder: per 7 contatti su 7, che coprono i 4 casi, il
 percorso calcolato da Salesforce coincide con quello atteso. Procedura ed evidenze in `docs/v1/uso-journey-reali.md`.
 
-La funzione Test calcola il percorso senza attivare il journey: conferma come Salesforce legge i valori importati e
-valuta le condizioni, non i tempi, gli invii né le scritture.
+Prima con la funzione Test, che calcola il percorso senza attivare il journey, poi con l'attivazione del journey.
+La fine del wait "1 day" e i valori scritti dagli Update contact sono ancora da verificare.
 
 ### Confermato
 
@@ -206,10 +206,14 @@ valuta le condizioni, non i tempi, gli invii né le scritture.
 - **Rilievo sul journey**: le condizioni `SubscriberKey IsNotNull` e `SubscriberKey IsNull` (riga 43) danno
   il risultato atteso: tutti i contatti passano da Conversione_Mancata e da NO Open Push.
 
+- **Ingresso Run Once**: dopo l'attivazione del journey ("On Activation") le 12 righe importate prima sono entrate
+  tutte, e il numero di contatti su ogni attività coincide con quello atteso dal testbook
+  (`docs/v1/evidenze/upsell-gas-attivazione-*.png`).
+
 ### Non provato da questo run
 
 - Riga 1, ordine di valutazione dei branch: in questo journey nessun contatto soddisfa due branch dello stesso split.
-- Ingresso Run Once e modalità OnceAndDone: il journey non è stato attivato.
+- Modalità OnceAndDone (nessun rientro) e righe importate dopo l'attivazione di un Run Once.
 - Le righe di "Da controllare per primi" (ingresso con automation, retention, maiuscole e minuscole, Boolean vuoti,
   tracciamento delle open): questo journey non le attiva o non le mette alla prova.
 

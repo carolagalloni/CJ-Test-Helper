@@ -4,8 +4,9 @@ Dicembre 2026. Documento a supporto dell'indicatore dell'obiettivo ("capability 
 journey reale, documentata") e del criterio 3.
 
 Il test in business unit è stato eseguito su un journey, **CJ_FASTWEB_Upsell_Gas (Copy)**, con la funzione Test di
-Journey Builder: per tutti e quattro i casi il percorso calcolato da Salesforce coincide con quello atteso dal
-testbook. Gli altri tre journey reali ricevuti sono stati elaborati dal generatore ma non eseguiti in BU (sezione
+Journey Builder e poi con l'attivazione del journey: per tutti e quattro i casi il percorso calcolato da Salesforce
+coincide con quello atteso dal testbook, e dopo l'attivazione il numero di contatti su ogni attività coincide con
+quello atteso. Gli altri tre journey reali ricevuti sono stati elaborati dal generatore ma non eseguiti in BU (sezione
 5). Gli export restano fuori dal repository; le evidenze sono in `docs/v1/evidenze/`.
 
 ## 1. Il journey
@@ -61,11 +62,39 @@ coprono tutti e quattro i casi.
 
 Risultato: 4 casi su 4 superati, 7 contatti verificati su 7 con il percorso atteso.
 
-Restano fuori da questa verifica, perché la funzione Test non li mostra: l'invio effettivo delle email
-(E_Upsell_Gas_Nurturing_02), i valori scritti in `DE_WEB_Churn` e `DE_PUSH_Upsell` e la durata reale del wait
-"1 day". Si verificano con un'attivazione del journey.
+La funzione Test non mostra l'invio delle email, i valori scritti e la durata dei wait: per questo il journey è
+stato poi attivato (sezione 3.2).
 
 Le chiavi sono `TST_R02_C0001` ... `TST_R02_C0012`.
+
+### 3.2 Attivazione del journey
+
+Dopo la funzione Test il journey è stato attivato (entry Run Once, "On Activation"). Journey Builder mostra il numero
+di contatti passati da ogni attività ([canvas](evidenze/upsell-gas-attivazione-1.png),
+[dettaglio in alto](evidenze/upsell-gas-attivazione-2.png), [dettaglio in basso](evidenze/upsell-gas-attivazione-3.png)):
+
+| Attività | Contatti attesi (testbook) | Contatti in Journey Builder | Esito |
+| --- | --- | --- | --- |
+| Consenso Marketing (ingresso) | 12 | 12 | Superato |
+| Exit Journey dopo Consenso Assente (caso 4) | 3 | 3 | Superato |
+| Canale Preferenziale | 9 | 9 | Superato |
+| Email Offerta, branch EMAIL (caso 1) | 3 | 3 | Superato |
+| Push Notification (Update contact), branch PUSH (caso 3) | 3 | 3 | Superato |
+| Wait Until Push Event | 3 | 3 | Superato |
+| Exit Journey dopo Open Push | 0 | nessun contatto | Superato |
+| Email Recall, branch NO Open Push (caso 3) | 3 | 3 | Superato |
+| Controllo Conversione (casi 1-3) | 9 | 9 | Superato |
+| Exit Journey dopo Conversione_Avvenuta | 0 | nessun contatto | Superato |
+| 1 day (casi 1-3) | 9 | 9 | Superato |
+| WEB (Update contact) ed Exit on day 1 | 9, dopo 1 giorno | nessun contatto al momento dello screenshot: i 9 contatti sono nel wait "1 day" | Da verificare dopo il wait |
+
+Il branch SMS (caso 2) passa da un Join, che non ha un contatore: i suoi 3 contatti si leggono come differenza tra
+Canale Preferenziale (9) ed Email Offerta più Push Notification (3 + 3), e si ritrovano in Controllo Conversione (9).
+
+Da completare dopo il wait: il passaggio dei 9 contatti da WEB a Exit on day 1, e le righe dei contatti di test in
+`DE_WEB_Churn` (Channel = WEB, casi 1-3) e `DE_PUSH_Upsell` (InvioPush = 1, Channel = PUSH, caso 3). Gli indirizzi
+email sono non recapitabili (`@example.invalid`): l'invio di Email Offerta ed Email Recall si conferma sul tracking
+degli invii, non in una inbox.
 
 ### 3.1 Branch non coperti: rilievi sul journey
 
@@ -74,9 +103,9 @@ Le chiavi sono `TST_R02_C0001` ... `TST_R02_C0012`.
 - **Wait Until Push Event, branch Open Push**: non raggiungibile, perché verifica `SubscriberKey IsNull`, mai vero.
 
 Le due condizioni sembrano segnaposto al posto di un vero controllo di conversione e di apertura della push: vanno
-segnalate al cliente. Riscontro in BU: in tutti i contatti dei casi 1-3 Journey Builder instrada
-lo split Controllo Conversione su Conversione_Mancata, e il contatto del caso 3 prende NO Open Push: il rilievo è
-confermato.
+segnalate al cliente. Riscontro in BU: con la funzione Test, tutti i contatti verificati dei casi 1-3
+prendono Conversione_Mancata e il contatto del caso 3 prende NO Open Push; dopo l'attivazione, nessun contatto esce
+da Conversione_Avvenuta né da Open Push. Il rilievo è confermato.
 
 ## 4. Assunzioni verificate dal run
 
@@ -85,7 +114,8 @@ confermato.
 | L'import accetta `True` e `False` per i Boolean | Confermata: `HasMarketingConsent` è letto True o False e instrada di conseguenza (casi 1-4) | [C0001](evidenze/upsell-gas-C0001.png), [C0010](evidenze/upsell-gas-C0010.png) |
 | `Between 8\|15` e `GreaterThan 15` su un Number (ChannelPreference 11 su SMS, 16 su PUSH, 7 sul remainder EMAIL) | Confermata | [C0005](evidenze/upsell-gas-C0005.png), [C0007](evidenze/upsell-gas-C0007.png), [C0001](evidenze/upsell-gas-C0001.png) |
 | I branch di un decision split sono valutati in ordine e vince il primo vero | Non provata: nei casi di questo journey un solo branch è vero per volta | - |
-| Con entry Run Once entrano solo le righe presenti all'attivazione | Non provata: il journey non è stato attivato | - |
+| Con entry Run Once le righe importate prima dell'attivazione entrano tutte all'attivazione | Confermata: 12 righe nella data extension, 12 contatti in Consenso Marketing | [attivazione](evidenze/upsell-gas-attivazione-2.png) |
+| Con entry Run Once le righe importate dopo l'attivazione non entrano | Non provata | - |
 | La modalità OnceAndDone non fa rientrare una chiave già entrata | Non provata | - |
 
 ## 5. Gli altri journey reali
@@ -105,7 +135,9 @@ Sul journey reale CJ_FASTWEB_Upsell_Gas (Copy) i dati generati da CJ Test Helper
 Package Manager sono stati importati senza errori, e Journey Builder instrada ogni contatto verificato esattamente
 lungo il percorso previsto dal testbook: 4 casi su 4, 7 contatti su 7. Anche i due branch che il generatore
 segnala come non raggiungibili trovano riscontro: nessun contatto passa da Conversione_Avvenuta né da Open Push, a
-conferma del rilievo da portare al cliente.
+conferma del rilievo da portare al cliente. Dopo l'attivazione, i 12 contatti sono entrati e si sono distribuiti
+sulle attività esattamente come previsto: 12 su 12 sulle attività finora raggiunte.
 
-Prossimi passi: attivare il journey per verificare invii, valori scritti e wait; eseguire gli altri tre journey
+Prossimi passi: dopo il wait di 1 giorno, verificare l'uscita dei 9 contatti da WEB e le righe scritte in
+`DE_WEB_Churn` e `DE_PUSH_Upsell`; eseguire gli altri tre journey
 della sezione 5.
