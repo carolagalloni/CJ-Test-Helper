@@ -202,6 +202,10 @@ def load_package(source: Any) -> Package:
         raise LoadError("Il file non è un export di un package: manca la sezione 'entities', quindi non contiene "
                         "alcun journey.")
     warnings: list[str] = []
+    # Spec v2: a document built from the APIs carries the problems met while reading them.
+    for text in _list(export.get("sourceWarnings")):
+        if isinstance(text, str) and text.strip():
+            _warn(warnings, text.strip())
     journey_id = _choose_journey(export, entities, warnings)
     sent = _sent_assets(entities, _entity_data(entities, "journeys", journey_id))
     # Every reference is resolved before anything is read; journeys other than the chosen one
@@ -218,7 +222,11 @@ def load_package(source: Any) -> Package:
     for text in _package_issues(export, entities, journey_id, sent, _indirect_content(entities, journey_id, sent)):
         _warn(warnings, text)
     reader = _ExportReader(resolved, warnings, _list(export.get("issues")))
-    return reader.read_package(str(export.get("name") or ""), journey_id)
+    # Spec v2: parts the APIs refused are already named once in sourceWarnings.
+    reader.unreadable = {str(kind) for kind in _list(export.get("sourceUnreadable"))}
+    package = reader.read_package(str(export.get("name") or ""), journey_id)
+    package.source = _dict(export.get("source"))
+    return package
 
 
 def resolve_references(value: Any, entities: dict, warnings: Optional[list[str]] = None) -> Any:
@@ -783,6 +791,7 @@ class _ExportReader:
         self.related_tables: set[str] = set()       # tables named by a relationship of the export
         self.missing_relationships: list[str] = []  # tables read through a set that no relationship names
         self.entry: Optional[EntryEvent] = None
+        self.unreadable: set[str] = set()           # spec v2: entity kinds the APIs did not let us read
 
     def warn(self, text: str) -> None:
         _warn(self.warnings, text)
@@ -1810,7 +1819,7 @@ class _ExportReader:
         activity.email_asset_id = asset_id
         asset = self.emails.get(asset_id) if asset_id else None
         activity.email_name = asset.name if asset else activity.name
-        if asset is None:
+        if asset is None and "assets" not in self.unreadable:
             self.warn(f"Email {_named(activity)}: invia l'email {asset_id!r}, che non è nell'export; "
                       f"non si sa se contiene un link.")
 

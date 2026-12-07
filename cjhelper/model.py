@@ -466,6 +466,7 @@ class Package:
     unsupported_activities: list[str] = field(default_factory=list)  # keys of activities with an unknown type
     missing_relationships: list[str] = field(default_factory=list)   # tables whose attribute set, read by a split,
                                                                       # has no relationship in the export
+    source: dict = field(default_factory=dict)   # spec v2: where the structure was read ({} = a package export)
 
 
 # ---------------------------------------------------------------------------

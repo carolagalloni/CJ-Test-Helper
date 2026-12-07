@@ -1770,6 +1770,23 @@ def _reason_sentence(reason: str, journey: Journey, activity_key: str, outcome_k
     return _sentence(reason) if reason else "Nessun motivo indicato."
 
 
+def source_text(package) -> str:
+    """Spec v2, "Honest outcomes": "The report names the source: business unit, journey version, status and last
+    modification." A package export keeps the version 1 wording."""
+    source = package.source or {}
+    if source.get("type") != "api":
+        return f"dal package {package.name}"
+    modified = str(source.get("modifiedDate") or "")[:16].replace("T", " ")
+    parts = [f"letto dalle API di Marketing Cloud (business unit {source.get('businessUnit')}"]
+    if source.get("version") is not None:
+        parts.append(f"versione {source.get('version')}")
+    if source.get("status"):
+        parts.append(f"stato {source.get('status')}")
+    if modified:
+        parts.append(f"ultima modifica {modified}")
+    return ", ".join(parts) + ")"
+
+
 def _section_title(result: GenerationResult) -> str:
     settings = result.settings
     journey = result.package.journey.name
@@ -1778,7 +1795,7 @@ def _section_title(result: GenerationResult) -> str:
         intro += f" I passi e il risultato atteso di ogni test sono in {TESTBOOK_FILE}."
     parts = [
         f"# Report dei dati di test: {journey}",
-        f"Journey {journey}, dal package {result.package.name}. Generato il "
+        f"Journey {journey}, {source_text(result.package)}. Generato il "
         f"{_date(result.generation_time, settings)} con il run identifier {settings.run_id}.",
         intro,
     ]

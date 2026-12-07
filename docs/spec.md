@@ -563,3 +563,52 @@ the team on 14 October 2026.
   make reachable is covered; each construct above has a synthetic example in `examples/` with hand-derived
   expected answers; the hand-derived answers for the six exports (kept outside the repository with the exports)
   match the generator's output.
+
+## Version 2: structure read from Marketing Cloud (7 December 2026)
+
+Decided by the user on 7 December 2026. Version 2 saves the tester the Package Manager step: the structure of the
+journey is read from the Marketing Cloud APIs instead of from an exported package, and the result is the same as
+with the export. Where these rules differ from an earlier section ("Input: always a package export"), they win.
+Version 1 (upload of an export) stays available unchanged.
+
+### What the API source does
+
+- It is read-only. It calls only REST `GET` endpoints and SOAP `Retrieve`, plus the token request. It never
+  creates, imports into or changes a data extension, an automation or a journey. Importing the generated CSVs
+  stays a manual step, as in version 1.
+- Credentials come from the environment: `SFMC_SUBDOMAIN`, `SFMC_CLIENT_ID`, `SFMC_CLIENT_SECRET`,
+  `SFMC_ACCOUNT_ID` (the business unit MID). They are never shown, written to a file or put in the outputs.
+- It lists the journeys of the business unit (most recent version of each, by name), and the tester picks one.
+- It builds, from the API answers, a document with the same shape as a Package Manager export
+  (`docs/export-format.md`) holding the chosen journey and what it uses, and gives it to the same loader. Coverage,
+  data generation, outputs and trust checks are those of version 1.
+- "Same result" is measured on the pilot, which exists in the test business unit with the id of the export in
+  `fixtures/`: with the same settings and generation time, the CSVs and `scenarios.csv` built from the API are
+  identical byte for byte to those built from the export. `report.md` may differ only in the source line and in
+  warnings tied to the source (Package Manager issues, content not readable).
+
+### What is read, and from where
+
+| Export entity | API source |
+| --- | --- |
+| journey | `GET /interaction/v1/interactions/{id}?extras=all` |
+| eventDefinitions | `GET /interaction/v1/eventDefinitions/{id}` for the trigger, `.../key:{key}` for other event keys the journey names |
+| automations, queryActivities | `GET /automation/v1/automations/{id}` for an automation entry source, `GET /automation/v1/queries/{id}` for its query steps |
+| dataExtensions | SOAP `Retrieve` of `DataExtension` and `DataExtensionField`: entry tables, tables written by update contact, query targets and the tables a query reads |
+| attributeSets, attributeRelationships, attributeGroups | `GET /contacts/v1/attributeSetDefinitions` and `/attributeGroups`: the sets a condition or wait names, the relationships its path names, and the relationships between those sets |
+| assets | `GET /asset/v1/content/assets` by the email's legacy id |
+
+Observed on 7 December 2026 (docs/v2/confronto-api-export.md): the journey from the API is the export's journey
+with references already resolved, except that an update contact names its field by the field's id (mapped to
+the name through `DataExtensionField`) and an email names its message by legacy id. Assumptions, reported when
+they are used: the table of an attribute set is the data extension with the set's name; a SOAP field without
+`IsRequired` admits null; a relationship is named "left -> right" (group to set: "group <- set") as Package
+Manager does.
+
+### Honest outcomes
+
+- An API call refused for missing permissions is not an error unless the journey or its entry table cannot be
+  read: the missing piece is named in a warning with the permission it needs. In particular, without the
+  Content Builder read permission the email content cannot be read, so the generator does not know whether an
+  email holds a link (click branches), exactly as when an export lacks the asset.
+- The report names the source: business unit, journey version, status and last modification.
