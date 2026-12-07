@@ -25,7 +25,8 @@ pip install -r requirements.txt
 
 ## Avvio
 
-Dalla cartella del repository:
+La pagina è pubblicata, con accesso riservato al team, su https://cj-app.streamlit.app/ (login richiesto). Per usarla
+in locale o dalla riga di comando, dalla cartella del repository:
 
 ```
 python -m cjhelper "fixtures/CJ template complesso-v1.json" --out output --inbox name@example.com
