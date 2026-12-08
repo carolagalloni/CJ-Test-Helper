@@ -203,8 +203,8 @@ Due differenze, entrambe spiegate:
 1. Import di `DE_DEMO_Campagna`, `DE_DEMO_Profilo` e per ultima `DE_DEMO_Entry` (RECORD COUNT 180), poi attivazione
    del journey (Run Once, "On Activation"). `DataEsito` in `DE_DEMO_Log` riporta le 11:55 nell'ora mostrata da
    Marketing Cloud.
-2. **Le email non sono arrivate nell'inbox reale**, per un problema della piattaforma ancora da capire, quindi
-   nessuna email è stata aperta. Il test verifica i dati generati: ogni engagement split manda tutti i contatti su
+2. **Le email non sono arrivate nell'inbox reale**, perché la business unit di test non le recapita (gli indirizzi
+   con il `+` di solito funzionano), quindi nessuna email è stata aperta. Il test verifica i dati generati: ogni engagement split manda tutti i contatti su
    No, e i numeri attesi qui sotto sono ricalcolati dal testbook per questo caso. Il branch Yes degli engagement split
    resta non verificato in BU.
 

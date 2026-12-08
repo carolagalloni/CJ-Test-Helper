@@ -248,5 +248,6 @@ sezione 7). Le email non sono arrivate nell'inbox reale, quindi nessuna apertura
   Many to One con `DE_DEMO_Entry`, manda i contatti di ogni scenario sul branch del suo valore (68 e 103).
 - **Engagement split senza apertura**: un contatto la cui email non è stata aperta (qui non è arrivata) prende il
   branch No alla fine del wait e prosegue.
-- **Riga 22, ancora aperta**: le email con plus-addressing (`nome+TST_T01_C0004@dominio`) non sono arrivate
-  nell'inbox reale; la causa (piattaforma, invio o ricezione degli indirizzi con `+`) è ancora da capire.
+- **Riga 22, plus-addressing non provato**: le email non sono arrivate nell'inbox reale perché la business unit di
+  test non le recapita; secondo il tester gli indirizzi con il `+` di solito funzionano. Da provare in una business
+  unit che invia.
