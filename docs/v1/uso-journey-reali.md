@@ -226,14 +226,26 @@ Contatori del canvas dopo l'attivazione ([ingresso](evidenze/demo-rinnovo-canvas
 | email standard e wait (da quattro rami attraverso i Join) | 15 | 15 / 15 | Superato |
 | Random Split (punteggio basso) | 150 | 150 | Superato |
 | email A + email B | 150, circa metà ciascuna | 83 + 67 | Superato |
-| SCONTO, NO SCONTO, scadenza, wait by attribute, promemoria (dopo il wait di 1 ora) | 171 (68 sì, 103 Remainder), 103, 68 (65 vicina, 3 lontana), 65, 68 | | Da completare |
+| NO SCONTO (SCONTO Remainder), dopo il wait di 1 ora | 103 | 103 righe NO_SCONTO in `DE_DEMO_Log` (sotto) | Superato |
+| SCONTO sì, scadenza (65 vicina, 3 lontana), wait by attribute, promemoria | 68, 68, 65, 68 | non fotografati: questi contatti non scrivono in `DE_DEMO_Log` | Da completare |
 
-Righe di `DE_DEMO_Log` prima della fine dei wait ([evidenza](evidenze/demo-rinnovo-DE_DEMO_Log-1.png)): CARING per
-C0010-C0012, NON_TARGET per C0007-C0009, NO_CONSENSO per C0025-C0027, come attese. Alla fine sono attese 112 righe,
-con NO_SCONTO per C0078-C0180 e nessuna riga APERTA: da completare.
+`DE_DEMO_Log` alla fine del test, esportata da Marketing Cloud ([CSV](evidenze/demo-rinnovo-DE_DEMO_Log.csv); prima
+dei wait, [screenshot](evidenze/demo-rinnovo-DE_DEMO_Log-1.png)): 112 righe, una per contatto, nessuna mancante,
+nessuna in più e nessuna con un esito diverso da quello atteso.
+
+| Esito | Contatti attesi | Righe | Ora in `DataEsito` | Esito |
+| --- | --- | --- | --- | --- |
+| NO_CONSENSO | C0025-C0027 | 3 | 11:55 | Superato |
+| CARING | C0010-C0012 | 3 | 11:55 | Superato |
+| NON_TARGET | C0007-C0009 | 3 | 11:55 | Superato |
+| NO_SCONTO | C0078-C0180 | 103 | 12:56 | Superato |
+| APERTA | nessuno (nessuna email aperta) | 0 | - | Superato |
+
+Le righe NO_SCONTO sono scritte un'ora e un minuto dopo le altre: i contatti sono passati dal wait "1 hour" e dagli
+engagement split, poi da SCONTO Remainder.
 
 Tutti gli split che dipendono solo dai dati generati mandano su ogni branch esattamente il numero di contatti atteso,
-e i valori scritti finora sono sui contatti giusti.
+e tutti i valori scritti dal journey sono sui contatti giusti.
 
 ### 7.4 Rilievo sul generatore
 
