@@ -21,7 +21,8 @@ decisione. Decisa dall'utente l'8 dicembre 2026 (criterio 5 dell'obiettivo).
   cambiati insieme.
 - **Requisito**: un secret del repository, `CLAUDE_CODE_OAUTH_TOKEN` (generato con `claude setup-token`) oppure
   `ANTHROPIC_API_KEY`. Senza secret il workflow fallisce subito e non cambia nulla. Non serve installare la Claude
-  GitHub App: il workflow pubblica con il token che GitHub Actions dà a ogni run.
+  GitHub App: il workflow pubblica con il token che GitHub Actions dà a ogni run. Il token generato con
+  `claude setup-token` dura un anno: quando scade il workflow fallisce, e va generato e salvato di nuovo.
 
 ## 3. Cosa fa la routine a ogni run
 

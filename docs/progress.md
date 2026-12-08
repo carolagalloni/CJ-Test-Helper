@@ -28,7 +28,8 @@ generale.
 
 Criterio 5: routine di manutenzione bisettimanale (`.github/workflows/manutenzione.yml`, istruzioni in
 `.github/manutenzione/prompt.md`, procedura in `docs/procedura-manutenzione.md`, report in `docs/manutenzione/`).
-Da fare dall'utente: il secret `CLAUDE_CODE_OAUTH_TOKEN` o `ANTHROPIC_API_KEY` e un primo run a mano.
+Secret `CLAUDE_CODE_OAUTH_TOKEN` configurato (token di un anno, generato l'8 dicembre 2026: va rinnovato entro
+dicembre 2027). Primo run a mano l'8 dicembre, riuscito (`docs/manutenzione/2026-12-08.md`).
 
 ## Versione 1.0 (senza connessione): stato al 7 dicembre 2026
 
