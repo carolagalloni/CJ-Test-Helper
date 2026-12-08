@@ -24,6 +24,10 @@ stesso journey l'export e le API danno CSV diversi solo nell'assegnazione dei ca
 elencate in un ordine diverso: per decisione dell'utente è annotato solo nel resoconto di questo test, non come limite
 generale.
 
+Criterio 5: routine di manutenzione bisettimanale (`.github/workflows/manutenzione.yml`, istruzioni in
+`.github/manutenzione/prompt.md`, procedura in `docs/procedura-manutenzione.md`, report in `docs/manutenzione/`).
+Da fare dall'utente: il secret `CLAUDE_CODE_OAUTH_TOKEN` o `ANTHROPIC_API_KEY` e un primo run a mano.
+
 ## Versione 1.0 (senza connessione): stato al 7 dicembre 2026
 
 Versione 1.0.0 chiusa e documentata in `docs/v1/` (disegno della soluzione, manuale d'uso, uso su un journey reale,

@@ -1,0 +1,57 @@
+name: Manutenzione bisettimanale
+
+# Biweekly maintenance routine: an agent checks the page in a browser, applies at most three small usability
+# improvements (presentation and texts only) and writes a dated report in docs/manutenzione/.
+# Procedure: docs/procedura-manutenzione.md. Instructions for the agent: .github/manutenzione/prompt.md.
+#
+# Requires one repository secret: CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) or ANTHROPIC_API_KEY.
+
+on:
+  schedule:
+    # 06:17 UTC on the 1st and the 15th of every month: about every two weeks.
+    - cron: "17 6 1,15 * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: manutenzione
+  cancel-in-progress: false
+
+jobs:
+  manutenzione:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Dipendenze dell'app e del browser
+        run: |
+          pip install -r requirements.txt playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Identità git della routine
+        run: |
+          git config user.name "CJ Test Helper - manutenzione"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Routine di manutenzione
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            Run the biweekly maintenance routine described in .github/manutenzione/prompt.md, following
+            CLAUDE.md and docs/procedura-manutenzione.md. Today is the run date for the report file name.
+          claude_args: >-
+            --max-turns 150
+            --allowedTools "Bash,Read,Write,Edit,Glob,Grep"

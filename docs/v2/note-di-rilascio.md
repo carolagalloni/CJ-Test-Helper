@@ -39,7 +39,7 @@ secrets dell'app su Streamlit Community Cloud, come chiavi di primo livello.
 | 2. Disegno della soluzione documentato | Fatto: `docs/v1/disegno-soluzione.md`; la sorgente API in `docs/spec.md` (Version 2) |
 | 3. Strumento funzionante su un journey reale con struttura fornita manualmente | Fatto in v1: CJ_FASTWEB_Upsell_Gas (Copy) importato in BU e verificato con la funzione Test di Journey Builder, 4 casi su 4 |
 | 4. Derivazione automatica della struttura via API | Fatto: struttura letta dalle API, con lo stesso risultato dell'export (sotto). L'export delle evidenze dalla BU non è incluso: richiederebbe query su Data View, cioè automation da creare |
-| 5. Routine agentica di manutenzione e procedura standard | Fuori dalla v2 |
+| 5. Routine agentica di manutenzione e procedura standard | Impostata dopo la 2.0.0 (8 dicembre 2026): routine bisettimanale su GitHub Actions che applica piccoli miglioramenti di usabilità e scrive un report con i consigli (`docs/procedura-manutenzione.md`). Parte quando viene configurato il secret del repository |
 
 ## Risultati: versione 1 e versione 2 insieme
 

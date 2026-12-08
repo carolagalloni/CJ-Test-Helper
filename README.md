@@ -237,6 +237,7 @@ L'interfaccia, i messaggi del generatore (warning, trust check, errori di lettur
 | `tests/` | Test unitari per modulo, gli esempi e il test end-to-end sul pilot |
 | `examples/` | Piccoli journey costruiti a mano con le risposte attese |
 | `fixtures/` | L'export del pilot |
+| `docs/procedura-manutenzione.md` | La routine di manutenzione bisettimanale (GitHub Actions) e cosa fa il team dopo ogni run; i report sono in `docs/manutenzione/` |
 | `tools/` | Script di diagnosi per gli export dei clienti, che restano fuori dalla repository: `dump_cj.py` (dump strutturale di un export), `graph_cj.py` (grafo compatto del journey e inventario dei costrutti), `run_cohort.py` (esegue il generatore su un gruppo di export e confronta con le risposte derivate a mano). Non fanno parte del generatore. |
 
 Esegui i test con `python -m pytest`. I test sul pilot impiegano circa un minuto.
