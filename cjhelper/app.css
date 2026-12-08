@@ -80,3 +80,11 @@ header[data-testid="stHeader"] { background: transparent; }
 
 /* CSV previews: the full file is in the zip, so the table toolbar (with its CSV download) is hidden. */
 .st-key-previews [data-testid="stElementToolbar"] { display: none !important; }
+
+/* Narrow screens (phone): the strip of counts wraps into two columns and the card titles give room to their summaries. */
+@media (max-width: 640px) {
+  .cj-strip { flex-wrap: wrap; }
+  .cj-strip > div { flex: 1 1 45%; border-bottom: 1px solid var(--cj-grey-3); }
+  [class*="st-key-card-"] [data-testid="stExpander"] > details > summary strong { min-width: 0; }
+  [class*="st-key-card-"] [data-testid="stExpanderDetails"] { padding-left: 20px; }
+}

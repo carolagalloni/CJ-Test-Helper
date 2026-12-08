@@ -889,3 +889,9 @@ def test_journey_label():
     assert app.journey_label({"id": "x", "name": "CJ", "version": 2, "status": "Published",
                               "modified": "2026-12-07 11:42"}) == "CJ · versione 2 · Published · modificato 2026-12-07 11:42"
     assert app.journey_label({"id": "x"}) == "x"
+
+
+def test_app_css_has_no_less_than_sign_and_adapts_to_narrow_screens():
+    css = (ROOT / "cjhelper" / "app.css").read_text(encoding="utf-8")
+    assert "<" not in css  # the HTML sanitizer would drop the whole stylesheet
+    assert "@media (max-width: 640px)" in css
