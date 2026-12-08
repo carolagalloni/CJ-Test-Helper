@@ -89,3 +89,15 @@ Quelli della versione 1 (`docs/v1/note-di-rilascio.md`), più:
   soli permessi di lettura.
 - Assunzione: la data extension di un attribute set è quella con lo stesso nome (vero sul pilota).
 - Viene letta l'ultima versione di ogni journey.
+
+## Correzioni dopo la 2.0.0
+
+- **Testbook dei casi statistici con un'azione manuale (8 dicembre 2026).** Il risultato atteso descriveva solo i
+  branch del random split su cui si può fare l'azione (per esempio aprire l'email inviata sul branch B); per i
+  contatti che prendevano l'altro branch non c'era il percorso atteso. Ora ogni caso statistico descrive tutti i
+  branch del random split: sugli altri il contatto prosegue come se non avesse aperto né cliccato. Il passo
+  dell'azione manuale indica da quale attività email arriva l'email da aprire, ricorda di non aprire le altre email
+  del test e, quando un'altra email inviata ai contatti del test ha lo stesso nome, avvisa che nell'inbox non si
+  distinguono e di controllare nella Journey History quale email ha ricevuto ogni contatto. I CSV non cambiano; sul
+  pilota non cambia nessun file (il suo caso statistico non ha azioni manuali). Trovato sul journey dimostrativo
+  CJ_DEMO_Rinnovo (`docs/v1/journey-dimostrativo.md`).

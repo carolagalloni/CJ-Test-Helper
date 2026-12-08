@@ -812,3 +812,22 @@ def test_link_role_is_written_in_italian_and_isnot_is_a_text_operator():
     assert "| DE_Master | collegamento, source, split |" in report
     assert "Una tabella di collegamento sta sul percorso" in report
     assert "isnot" in outputs._CASE_OPERATORS
+
+
+def test_manual_action_of_a_statistical_case_names_the_email_and_warns_when_the_inbox_cannot_tell_them_apart():
+    """Only the contacts on the outcome that sends the email can open it; the others get another email. When
+    both emails show the same content name, the tester is told to check which one each contact received."""
+    from tests.test_coverage import _random_split_with_an_open_on_each_side
+
+    for same_content in (False, True):
+        engine, r = _random_split_with_an_open_on_each_side(same_content)
+        case = next(c for c in r.cases if c.random is not None
+                    and [a.email_activity_key for a in c.manual_actions] == ["EMAIL-B"])
+        text = outputs._random_action_text(engine.journey, case, case.manual_actions[0], "open")
+        assert text.startswith(f"apri l'email '{case.manual_actions[0].email_name}' inviata dall'attività 'B' "
+                               "(EMAIL-B) del branch 50% del random split RANDOM-1. La ricevono solo i contatti di "
+                               "questo test che prendono quel branch: apri solo quella, non le altre email di "
+                               "questo test.")
+        assert ("Attenzione: anche 'A' (EMAIL-A) invia ai contatti di questo test un'email 'Demo', quindi "
+                "nell'inbox non si distinguono." in text) is same_content
+        assert text.endswith("Gli indirizzi dei contatti del test:")

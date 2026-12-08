@@ -1180,3 +1180,33 @@ def test_a_perishable_leaf_is_kept_for_a_target_only_it_reaches():
     assert leaving.contact_values[END] == day(8) and leaving.validity_days == 0
     assert r.exit_targets[0].status == STATUS_COVERED and r.validity_days == 0
     assert any("resta valido solo 0 giorni" in w for w in r.warnings)
+
+
+def _random_split_with_an_open_on_each_side(same_content=False):
+    """A 50/50 random split; each side sends its own email, waits and asks whether that email was opened."""
+    acts = [random_split("RANDOM-1", [("branchResult-1", 50, "EMAIL-A"), ("branchResult-2", 50, "EMAIL-B")]),
+            email("EMAIL-A", "A", "A1", "WAIT-A"), wait_dur("WAIT-A", 1, "HOURS", "OPEN-A"),
+            engagement("OPEN-A", "Open A", "open", "EMAIL-A", "UPD-A-YES", "UPD-A-NO"),
+            email("EMAIL-B", "B", "A2", "WAIT-B"), wait_dur("WAIT-B", 1, "HOURS", "OPEN-B"),
+            engagement("OPEN-B", "Open B", "open", "EMAIL-B", "UPD-B-YES", "UPD-B-NO"),
+            update("UPD-A-YES", "A yes", [], None), update("UPD-A-NO", "A no", [], None),
+            update("UPD-B-YES", "B yes", [], None), update("UPD-B-NO", "B no", [], None)]
+    if same_content:
+        for act in acts:
+            if act.key.startswith("EMAIL-"):
+                act.email_name = "Demo"
+    return engine_run(acts, settings=Settings(real_inbox="tester@example.com"))
+
+
+def test_statistical_case_with_a_manual_action_describes_every_outcome_of_the_random_split():
+    """Spec, testbook: "Expected result: for each contact". All the contacts of a statistical case share its manual
+    action, and each takes one outcome of the random split: the case gives the path of every outcome, the one where
+    the action's email is not sent included (there the contact goes on as if nothing was opened)."""
+    _, r = _random_split_with_an_open_on_each_side()
+    stats = [c for c in r.cases if c.random is not None]
+    assert stats and all(len(c.random.branches) == 2 for c in stats)
+    ends = {tuple(a.email_activity_key for a in c.manual_actions):
+            {b.outcome_key: b.end_activity_key for b in c.random.branches} for c in stats}
+    assert ends[("EMAIL-A",)] == {"branchResult-1": "UPD-A-YES", "branchResult-2": "UPD-B-NO"}
+    assert ends[("EMAIL-B",)] == {"branchResult-1": "UPD-A-NO", "branchResult-2": "UPD-B-YES"}
+    assert all(b.status == STATUS_COVERED or b.status == STATUS_MANUAL for b in r.branches)

@@ -1196,8 +1196,11 @@ def _manual_steps(context: _TestbookContext, scenario: Scenario, case: Case) -> 
             when = f"Entro {_minutes_words(relative.minutes)} dall'arrivo dell'email"
         else:
             when = "Appena arriva l'email"
-        text = (f"{when}, {_ACTION_IMPERATIVE[kind]} '{action.email_name}' inviata a ogni contatto di questo test: "
-                f"{addresses}.")
+        if case.random is not None:
+            text = f"{when}, {_random_action_text(context.journey, case, action, kind)} {addresses}."
+        else:
+            text = (f"{when}, {_ACTION_IMPERATIVE[kind]} '{action.email_name}' inviata a ogni contatto di questo test: "
+                    f"{addresses}.")
         after = window.minutes_after_attribute_wait if window is not None else 0
         if deadline and wait is not None and not after:
             text += (f" A quell'ora termina il wait {_quoted_label(context.journey, wait.key)} e i contatti "
@@ -1210,6 +1213,50 @@ def _manual_steps(context: _TestbookContext, scenario: Scenario, case: Case) -> 
         steps.append(text + f" Le email arrivano nell'inbox {inbox}. Non aprire e non cliccare le email degli altri "
                      "test.")
     return steps
+
+
+def _email_display_name(journey: Journey, key: str) -> str:
+    """The name an email shows in the inbox list of the testbook: its content's name, else the activity's."""
+    activity = journey.activities.get(key)
+    return (activity.email_name or activity.name or key) if activity is not None else key
+
+
+def _random_action_text(journey: Journey, case: Case, action, kind: str) -> str:
+    """The manual action of a statistical case. Spec, testbook: "any manual action". Only the contacts that take
+    the outcome sending the email can act on it; the others get other emails, which must stay unopened. When
+    one of those has the same name, the inbox cannot tell them apart, and the tester is told so."""
+    random_key = case.random.activity_key
+    email_label = _quoted_label(journey, action.email_activity_key)
+    on = [branch for branch in case.random.branches
+          if any(step.activity_key == action.email_activity_key for step in branch.steps)]
+    where = ""
+    if on:
+        labels = _join_words(_branch_label(journey, random_key, branch) for branch in on)
+        where = f" del branch {labels} del random split {_activity_label(journey, random_key)}"
+    text = (f"{_ACTION_IMPERATIVE[kind]} '{action.email_name}' inviata dall'attività {email_label}{where}. La "
+            "ricevono solo i contatti di questo test che prendono quel branch: apri solo quella, non le altre email "
+            "di questo test.")
+    shown = _email_display_name(journey, action.email_activity_key)
+    # The emails that can be in the inbox while the tester acts: those sent before the random split, and on each
+    # outcome those sent before its first engagement split (later ones arrive once the window is over).
+    candidates = list(case.emails_sent)
+    for branch in case.random.branches:
+        for step in branch.steps:
+            activity = journey.activities.get(step.activity_key)
+            if activity is not None and activity.kind == KIND_ENGAGEMENT:
+                break
+            if activity is not None and activity.kind == KIND_EMAIL:
+                candidates.append(step.activity_key)
+    others: list[str] = []
+    for key in candidates:
+        if key != action.email_activity_key and key not in others and _email_display_name(journey, key) == shown:
+            others.append(key)
+    if others:
+        text += (f" Attenzione: anche {_join_words(_quoted_label(journey, key) for key in others)} "
+                 f"{'invia' if len(others) == 1 else 'inviano'} ai contatti di questo test un'email '{shown}', "
+                 "quindi nell'inbox non si distinguono. Prima di aprire, verifica nella Journey History quale email ha "
+                 f"ricevuto ogni contatto e apri solo quelle inviate da {email_label}.")
+    return text + " Gli indirizzi dei contatti del test:"
 
 
 def _detailed_steps(context: _TestbookContext, scenario: Scenario, case: Case) -> str:

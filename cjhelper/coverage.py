@@ -1916,17 +1916,21 @@ class CoverageEngine:
             return []
         masks = self._effective_masks([leaf for leaf in self.leaves if not leaf.deterministic])
         groups: list[tuple[dict[FieldRef, Value], int, tuple[ManualAction, ...], list[Leaf], int]] = []
+        pools: dict[int, list[Leaf]] = {}      # id of a group's leaf list -> the random leaves of its class
         for sig, assignment in signatures.items():
             by_group: dict[tuple[int, tuple[ManualAction, ...]], list[Leaf]] = {}
+            by_class: dict[int, list[Leaf]] = {}
             for leaf_id in sig:
                 leaf = self.leaves[leaf_id]
                 if not leaf.deterministic:
                     by_group.setdefault((leaf.class_id, leaf.manual), []).append(leaf)
+                    by_class.setdefault(leaf.class_id, []).append(leaf)
             for (class_id, manual), leaves in by_group.items():
                 mask = 0
                 for leaf in leaves:
                     mask |= masks[leaf.id]
                 groups.append((assignment, class_id, manual, leaves, mask & random_universe))
+                pools[id(leaves)] = by_class[class_id]
         rng = random.Random(self.settings.seed + 1)
         rng.shuffle(groups)
         covered = 0
@@ -1946,7 +1950,31 @@ class CoverageEngine:
             chosen.append(best)
             covered |= best[4]
             groups.remove(best)
-        return chosen
+        # The choice above rests on the branches each group was picked for; only then is every chosen group given
+        # the paths its contacts take on the other outcomes of the random split.
+        return [(assignment, class_id, manual, self._complete_random_paths(leaves, pools[id(leaves)], manual), mask)
+                for assignment, class_id, manual, leaves, mask in chosen]
+
+    @staticmethod
+    def _complete_random_paths(leaves: list[Leaf], pool: list[Leaf], manual: tuple[ManualAction, ...]) -> list[Leaf]:
+        """Spec, testbook: "Expected result: for each contact". The contacts of a statistical case all share its
+        values and its manual actions, and each takes one outcome of the random split. A group holds only the
+        paths whose manual actions are exactly the case's, so an outcome on which the case's action cannot be
+        taken (its email is sent on another outcome) would be missing. For every such outcome the path added is
+        the one whose manual actions are those of the case that apply there: the largest subset, then the
+        lowest leaf id for a stable choice."""
+        have = {leaf.randoms for leaf in leaves}
+        wanted = set(manual)
+        extra: dict[tuple[tuple[str, str], ...], Leaf] = {}
+        for leaf in pool:
+            if leaf.randoms in have or not set(leaf.manual) <= wanted:
+                continue
+            held = extra.get(leaf.randoms)
+            if held is None or (len(leaf.manual), -leaf.id) > (len(held.manual), -held.id):
+                extra[leaf.randoms] = leaf
+        if not extra:
+            return leaves
+        return leaves + sorted(extra.values(), key=lambda leaf: leaf.id)
 
     def _random_info(self, leaves: list[Leaf]) -> tuple[list[Step], RandomInfo, list[TimelinePoint]]:
         """Cut the leaves at their first random split: the common prefix, one branch per leaf, and the timeline
