@@ -208,9 +208,11 @@ Due differenze, entrambe spiegate:
 
 ### 7.3 Risultati
 
-Contatori del canvas dopo l'attivazione ([ingresso](evidenze/demo-rinnovo-canvas-ingresso.png),
+Contatori del canvas dopo l'attivazione e alla fine del test ([ingresso](evidenze/demo-rinnovo-canvas-ingresso.png),
 [reclami](evidenze/demo-rinnovo-canvas-reclami.png), [CITTà](evidenze/demo-rinnovo-canvas-citta.png),
-[random split](evidenze/demo-rinnovo-canvas-random-split.png), [email B](evidenze/demo-rinnovo-canvas-email-b.png)):
+[random split](evidenze/demo-rinnovo-canvas-random-split.png), [email B](evidenze/demo-rinnovo-canvas-email-b.png); alla fine:
+[SCONTO e promemoria](evidenze/demo-rinnovo-canvas-sconto-promemoria.png),
+[NO SCONTO](evidenze/demo-rinnovo-canvas-no-sconto.png), [random split](evidenze/demo-rinnovo-canvas-random-split-fine.png)):
 
 | Attività | Contatti attesi | Contatti in Journey Builder | Esito |
 | --- | --- | --- | --- |
@@ -227,7 +229,12 @@ Contatori del canvas dopo l'attivazione ([ingresso](evidenze/demo-rinnovo-canvas
 | Random Split (punteggio basso) | 150 | 150 | Superato |
 | email A + email B | 150, circa metà ciascuna | 83 + 67 | Superato |
 | NO SCONTO (SCONTO Remainder), dopo il wait di 1 ora | 103 | 103 righe NO_SCONTO in `DE_DEMO_Log` (sotto) | Superato |
-| SCONTO sì, scadenza (65 vicina, 3 lontana), wait by attribute, promemoria | 68, 68, 65, 68 | non fotografati: questi contatti non scrivono in `DE_DEMO_Log` | Da completare |
+| Engagement split dopo il wait (Open vip, Open standard, Open A, Open B) | 6, 15, 83, 67, tutti su No | 6, 15, 83, 67; nessun contatto sugli Update contact APERTA | Superato |
+| SCONTO | 171 | 171 | Superato |
+| NO SCONTO ed Exit | 103 | 103 / 103 | Superato |
+| scadenza (SCONTO sì) | 68 | 68 | Superato |
+| 1 day before DataScadenzaContratto (scadenza vicina) | 65 | 65 | Superato |
+| promemoria ed Exit (65 dal wait, 3 da scadenza lontana) | 68 | 68 / 68 | Superato |
 
 `DE_DEMO_Log` alla fine del test, esportata da Marketing Cloud ([CSV](evidenze/demo-rinnovo-DE_DEMO_Log.csv); prima
 dei wait, [screenshot](evidenze/demo-rinnovo-DE_DEMO_Log-1.png)): 112 righe, una per contatto, nessuna mancante,
@@ -244,8 +251,10 @@ nessuna in più e nessuna con un esito diverso da quello atteso.
 Le righe NO_SCONTO sono scritte un'ora e un minuto dopo le altre: i contatti sono passati dal wait "1 hour" e dagli
 engagement split, poi da SCONTO Remainder.
 
-Tutti gli split che dipendono solo dai dati generati mandano su ogni branch esattamente il numero di contatti atteso,
-e tutti i valori scritti dal journey sono sui contatti giusti.
+**Esito: 180 contatti su 180 sul percorso atteso.** Tutti gli split che dipendono dai dati generati mandano su ogni
+branch esattamente il numero di contatti atteso, ogni attività del journey ha il contatore atteso e tutti i valori
+scritti dal journey sono sui contatti giusti. Il wait by attribute, con una data già passata (il 6 dicembre, un
+giorno prima della scadenza del 7), non ha trattenuto nessuno: i 65 contatti sono arrivati a promemoria.
 
 ### 7.4 Rilievo sul generatore
 

@@ -18,7 +18,9 @@ Versione 2.0.0: v1 e v2 insieme; nella pagina lo step 1 offre sempre "Senza API:
 scegli da Marketing Cloud". Note: `docs/v2/note-di-rilascio.md`. Tag `v1.0.0` (commit 32810c9, `main` prima della v2) e `v2.0.0` creati in
 locale: la sessione non può pubblicare tag, vanno creati da chi ha accesso al repository.
 
-8 dicembre: journey dimostrativo CJ_DEMO_Rinnovo costruito in BU e attivato (run T01, dall'export). Corretto il
+8 dicembre: journey dimostrativo CJ_DEMO_Rinnovo costruito in BU e attivato (run T01, dall'export): 180 contatti su
+180 sul percorso atteso, 112 righe su 112 in `DE_DEMO_Log` (`docs/v1/uso-journey-reali.md`, sezione 7). Le email
+non sono arrivate nell'inbox reale: aperture non provate. Corretto il
 testbook dei casi statistici con un'azione manuale (`docs/v2/note-di-rilascio.md`, "Correzioni dopo la 2.0.0"). Sullo
 stesso journey l'export e le API danno CSV diversi solo nell'assegnazione dei casi ai contatti, perché le attività sono
 elencate in un ordine diverso: per decisione dell'utente è annotato solo nel resoconto di questo test, non come limite

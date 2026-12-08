@@ -230,3 +230,23 @@ Dopo il wait "1 day" (8 dicembre) l'Update contact WEB ha scritto in `DE_WEB_Chu
   tracciamento delle open): questo journey non le attiva o non le mette alla prova.
 
 Il generatore non cambia: le righe confermate solo in parte restano nella sezione "Assunzioni" di `report.md`.
+
+## Verifiche sul journey dimostrativo (8 dicembre 2026)
+
+Dati del run T01 per CJ_DEMO_Rinnovo, importati nella business unit 7209046 e verificati dopo l'attivazione:
+180 contatti su 180 sul percorso atteso, 112 righe su 112 in `DE_DEMO_Log` (`docs/v1/uso-journey-reali.md`,
+sezione 7). Le email non sono arrivate nell'inbox reale, quindi nessuna apertura è stata provata.
+
+- **Riga 3, confermata**: un wait by attribute la cui data è già passata non trattiene il contatto (65 contatti su
+  65 arrivati all'email successiva).
+- **Riga 4, in parte**: l'import accetta le date scritte `YYYY-MM-DD HH:MM` in un campo Date
+  (`DataScadenzaContratto`), e lo split le legge come atteso, anche con una data relativa (`Before` oggi più 30
+  giorni: 65 contatti su vicina, 3 su lontana).
+- **Operatori**: `Equal` e `Contains` su testo, `GreaterThan` e `Between` su un Number, `IsNull` su un Number vuoto e
+  `Is true` su un Boolean di contatto danno il branch atteso per tutti i contatti.
+- **Tabella a livello di scenario**: lo split su `DE_DEMO_Campagna.OffertaSconto`, letta attraverso la relazione
+  Many to One con `DE_DEMO_Entry`, manda i contatti di ogni scenario sul branch del suo valore (68 e 103).
+- **Engagement split senza apertura**: un contatto la cui email non è stata aperta (qui non è arrivata) prende il
+  branch No alla fine del wait e prosegue.
+- **Riga 22, ancora aperta**: le email con plus-addressing (`nome+TST_T01_C0004@dominio`) non sono arrivate
+  nell'inbox reale; la causa (piattaforma, invio o ricezione degli indirizzi con `+`) è ancora da capire.
