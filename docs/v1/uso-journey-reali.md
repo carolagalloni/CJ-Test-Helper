@@ -86,7 +86,8 @@ di contatti passati da ogni attività ([canvas](evidenze/upsell-gas-attivazione-
 | Controllo Conversione (casi 1-3) | 9 | 9 | Superato |
 | Exit Journey dopo Conversione_Avvenuta | 0 | nessun contatto | Superato |
 | 1 day (casi 1-3) | 9 | 9 | Superato |
-| WEB (Update contact), dopo il wait "1 day" | 9, dopo 1 giorno | 9 righe in `DE_WEB_Churn` l'8 dicembre (sotto) | Superato |
+| WEB (Update contact), dopo il wait "1 day" | 9, dopo 1 giorno | 9; 9 righe in `DE_WEB_Churn` l'8 dicembre (sotto) | Superato |
+| Exit on day 1 | 9 | 9 | Superato |
 
 Il branch SMS (caso 2) passa da un Join, che non ha un contatore: i suoi 3 contatti si leggono come differenza tra
 Canale Preferenziale (9) ed Email Offerta più Push Notification (3 + 3), e si ritrovano in Controllo Conversione (9).
@@ -114,8 +115,9 @@ di test, le altre righe della tabella non sono dati di test):
 | da TST_R02_C0001 a TST_R02_C0009 | WEB | vuoto | 08 December 2026 11:43 | Channel = WEB, casi 1-3 | Superato |
 
 Nessun contatto del caso 4 (C0010-C0012) ha una riga in `DE_WEB_Churn`. Data_ingaggio è un giorno e un minuto dopo
-quella delle righe di `DE_PUSH_Upsell` (07 December 2026 11:42), coerente con il wait "1 day". L'uscita da Exit on day 1
-non è stata fotografata sul canvas; dopo WEB il percorso non ha altre attività.
+quella delle righe di `DE_PUSH_Upsell` (07 December 2026 11:42), coerente con il wait "1 day". Sul canvas a fine test
+([in alto](evidenze/upsell-gas-fine-1.png), [in basso](evidenze/upsell-gas-fine-2.png)) i 9 contatti sono passati da
+WEB e usciti da Exit on day 1; gli altri contatori sono invariati.
 
 **Invii delle email.** Gli indirizzi dei contatti sono non recapitabili (`<chiave>@example.invalid`): le email Email
 Offerta (caso 1) ed Email Recall (caso 3) sono state inviate e sono andate in bounce, come atteso (verificato dal
