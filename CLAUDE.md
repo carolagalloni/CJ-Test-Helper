@@ -6,6 +6,7 @@
 - Pilot input: fixtures/CJ template complesso-v1.json. The acceptance criteria in the spec are the definition of done.
 - The old tool (github.com/carolagalloni/CJ-Test-Helper) is reference only. Where it differs from the spec, the spec wins.
 - Python 3.11+, tests with pytest, one commit per completed step.
+- Git: push completed, tested commits straight to `main` (decided by the user on 8 December 2026); no pull request is needed. If `main` has moved, merge it first; never force-push `main`.
 
 ## Look and language of the app (UI work only)
 
