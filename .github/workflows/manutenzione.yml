@@ -49,6 +49,8 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # The run's own token (contents: write above): no Claude GitHub App is needed on the repository.
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           prompt: |
             Run the biweekly maintenance routine described in .github/manutenzione/prompt.md, following
             CLAUDE.md and docs/procedura-manutenzione.md. Today is the run date for the report file name.
