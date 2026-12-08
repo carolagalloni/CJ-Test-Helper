@@ -166,3 +166,77 @@ sulle attività esattamente come previsto, e i valori scritti dagli Update conta
 dopo il wait di 1 giorno, in `DE_WEB_Churn` (9 righe) sono quelli attesi.
 
 Prossimi passi: eseguire gli altri tre journey della sezione 5.
+
+## 7. Journey dimostrativo CJ_DEMO_Rinnovo (8 dicembre 2026)
+
+Journey costruito nella business unit 7209046 seguendo `docs/v1/journey-dimostrativo.md`, per mostrare la v1 e la
+v2 su un journey più ricco di Upsell Gas: 27 attività (7 decision split, 4 engagement split, 1 random split, 4 wait
+by duration, 1 wait by attribute, 5 email, 5 Update contact), dati del contatto e dati di ingresso, una tabella a
+livello di scenario (`DE_DEMO_Campagna`) e una tabella scritta dal journey (`DE_DEMO_Log`).
+
+### 7.1 Generazione: dall'export e dalle API
+
+| Parametro | Valore |
+| --- | --- |
+| Run importato in BU | T01, generato dall'export di Package Manager il 2026-12-08 alle 17:39 ([pagina](evidenze/demo-rinnovo-app-export-generazione.png)) |
+| Dati generati | 2 scenari, 13 casi, 180 contatti; 27 branch su 27 coperti, 4 con un'azione manuale; 7 trust check su 7 superati |
+| Riproducibilità | Rigenerando dall'export con lo stesso run identifier e la stessa ora, CSV e report sono identici byte per byte a quelli importati |
+| Lettura dalle API (v2) | Scelta "Con le API" nella pagina: elenco dei 233 journey della BU, CJ_DEMO_Rinnovo versione 3 Published ([scelta](evidenze/demo-rinnovo-app-api-scelta.png), [verifica](evidenze/demo-rinnovo-app-api-verifica.png), [generazione](evidenze/demo-rinnovo-app-api-generazione.png)) |
+
+Negli screenshot della pagina l'inbox reale è coperta.
+
+**Confronto tra API ed export (evidenza del criterio 4).** La versione 3 letta dalle API ha le stesse 27 attività,
+gli stessi collegamenti e la stessa copertura dell'export (2 scenari, 13 casi, 180 contatti, stesso `scenarios.csv`).
+Due differenze, entrambe spiegate:
+
+- tre attività hanno un nome diverso ("offerta vip" diventata "vip", "offerta standard" diventata "standard", e
+  l'engagement split collegato): l'export è stato fatto prima di rinominarle;
+- in questo test i CSV dalle API e dall'export assegnano i casi a gruppi di contatti diversi (per esempio C0001-C0003
+  sono "silver" in uno e "gold" nell'altro), perché Package Manager e le API elencano le attività in un ordine
+  diverso. Riordinando le attività dell'export come quelle delle API i CSV diventano identici. I dati sono validi in
+  entrambi i casi; la nota vale per questo test.
+
+### 7.2 Esecuzione
+
+1. Import di `DE_DEMO_Campagna`, `DE_DEMO_Profilo` e per ultima `DE_DEMO_Entry` (RECORD COUNT 180), poi attivazione
+   del journey (Run Once, "On Activation"). `DataEsito` in `DE_DEMO_Log` riporta le 11:55 nell'ora mostrata da
+   Marketing Cloud.
+2. **Le email non sono arrivate nell'inbox reale**, per un problema della piattaforma ancora da capire, quindi
+   nessuna email è stata aperta. Il test verifica i dati generati: ogni engagement split manda tutti i contatti su
+   No, e i numeri attesi qui sotto sono ricalcolati dal testbook per questo caso. Il branch Yes degli engagement split
+   resta non verificato in BU.
+
+### 7.3 Risultati
+
+Contatori del canvas dopo l'attivazione ([ingresso](evidenze/demo-rinnovo-canvas-ingresso.png),
+[reclami](evidenze/demo-rinnovo-canvas-reclami.png), [CITTà](evidenze/demo-rinnovo-canvas-citta.png),
+[random split](evidenze/demo-rinnovo-canvas-random-split.png), [email B](evidenze/demo-rinnovo-canvas-email-b.png)):
+
+| Attività | Contatti attesi | Contatti in Journey Builder | Esito |
+| --- | --- | --- | --- |
+| consenso (ingresso) | 180 | 180 | Superato |
+| Update contact NO_CONSENSO ed Exit (consenso Remainder) | 3 | 3 / 3 | Superato |
+| segmento (consenso true) | 177 | 177 | Superato |
+| punteggio (segmento gold) | 159 | 159 | Superato |
+| reclami (segmento silver) | 12 | 12 | Superato |
+| Update contact CARING ed Exit (reclami sì) | 3 | 3 / 3 | Superato |
+| CITTà (segmento Remainder) | 6 | 6 | Superato |
+| Update contact NON_TARGET ed Exit (CITTà Remainder) | 3 | 3 / 3 | Superato |
+| email vip e wait (punteggio alto) | 6 | 6 / 6 | Superato |
+| email standard e wait (da quattro rami attraverso i Join) | 15 | 15 / 15 | Superato |
+| Random Split (punteggio basso) | 150 | 150 | Superato |
+| email A + email B | 150, circa metà ciascuna | 83 + 67 | Superato |
+| SCONTO, NO SCONTO, scadenza, wait by attribute, promemoria (dopo il wait di 1 ora) | 171 (68 sì, 103 Remainder), 103, 68 (65 vicina, 3 lontana), 65, 68 | | Da completare |
+
+Righe di `DE_DEMO_Log` prima della fine dei wait ([evidenza](evidenze/demo-rinnovo-DE_DEMO_Log-1.png)): CARING per
+C0010-C0012, NON_TARGET per C0007-C0009, NO_CONSENSO per C0025-C0027, come attese. Alla fine sono attese 112 righe,
+con NO_SCONTO per C0078-C0180 e nessuna riga APERTA: da completare.
+
+Tutti gli split che dipendono solo dai dati generati mandano su ogni branch esattamente il numero di contatti atteso,
+e i valori scritti finora sono sui contatti giusti.
+
+### 7.4 Rilievo sul generatore
+
+Il testbook dei casi statistici con un'azione manuale (S01-C10 e S02-C03) descriveva solo il branch del random split
+su cui si apre l'email: per gli altri contatti mancava il percorso atteso. Corretto il giorno stesso
+(`docs/v2/note-di-rilascio.md`, "Correzioni dopo la 2.0.0"); i CSV del test non cambiano.
