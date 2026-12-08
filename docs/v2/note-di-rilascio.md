@@ -60,7 +60,7 @@ Test automatico: `tests/test_api_pilot.py` (dal vivo, con `CJ_LIVE=1`).
 
 | Journey | Versione 1 (export, `docs/v1/uso-journey-reali.md`) | Versione 2 (API) | Esito in BU |
 | --- | --- | --- | --- |
-| CJ_FASTWEB_Upsell_Gas (Copy) | 1 / 4 / 12; 7 branch coperti, 2 non coperti | 1 / 4 / 12; 7 coperti, 2 non coperti | 4 casi su 4 e 7 contatti su 7 sul percorso atteso con la funzione Test; poi attivato: 12 contatti entrati, conteggi per attività come attesi, righe in `DE_PUSH_Upsell` come attese (7 dicembre 2026, evidenze in `docs/v1/evidenze/`) |
+| CJ_FASTWEB_Upsell_Gas (Copy) | 1 / 4 / 12; 7 branch coperti, 2 non coperti | 1 / 4 / 12; 7 coperti, 2 non coperti | 4 casi su 4 e 7 contatti su 7 sul percorso atteso con la funzione Test; poi attivato: 12 contatti entrati, conteggi per attività come attesi, righe in `DE_PUSH_Upsell` come attese (7 dicembre 2026) e, dopo il wait di 1 giorno, in `DE_WEB_Churn` (8 dicembre); evidenze in `docs/v1/evidenze/` |
 | CJ_FASTWEB_Churn_Prevention (Copy) | 1 / 12 / 36; 21 coperti di cui 4 con azione manuale | 1 / 12 / 36; 21 coperti di cui 4 con azione manuale | Non eseguito in BU: piano di test |
 | CJ_FASTWEB_Upsell_Gas_Confirmation | 1 / 2 / 6; 3 coperti, 1 non coperto | 1 / 2 / 6; 3 coperti, 1 non coperto | Non eseguito in BU: entry da form CloudPages |
 | TEST_CJ_TP | 1 / 1 / 3; 2 non coperti | Non presente nella BU 7209046 | - |

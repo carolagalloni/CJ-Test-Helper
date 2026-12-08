@@ -31,8 +31,9 @@ passo 3, salvo `__version__`.
   parte: `docs/assumptions.md`, "Verifiche sul primo journey reale".
 - Journey attivato: 12 contatti entrati, conteggi su ogni attività come attesi (`docs/v1/evidenze/upsell-gas-attivazione-*.png`).
 - `DE_PUSH_Upsell`: righe di C0007-C0009 come attese (`docs/v1/evidenze/upsell-gas-DE_PUSH_Upsell.png`).
-- Da fare per completare la v1: dopo il wait di 1 giorno, uscita da WEB e righe in `DE_WEB_Churn`;
-  merge su `main` e tag `v1.0.0`.
+- `DE_WEB_Churn` dopo il wait di 1 giorno (8 dicembre): righe di C0001-C0009 come attese
+  (`docs/v1/evidenze/upsell-gas-DE_WEB_Churn.png`). Il test di Upsell Gas è chiuso.
+- Da fare: merge su `main` e tag `v1.0.0`.
 
 Versione 2 (con connessione, criterio 4 dell'obiettivo): fatta, vedi la sezione qui sopra; la spec ha la sezione
 "Version 2" decisa dall'utente il 7 dicembre. Accesso: Installed Package sull'istanza

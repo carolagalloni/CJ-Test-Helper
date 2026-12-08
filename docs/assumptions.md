@@ -191,7 +191,8 @@ unit 7209046 e verificati con la funzione Test di Journey Builder: per 7 contatt
 percorso calcolato da Salesforce coincide con quello atteso. Procedura ed evidenze in `docs/v1/uso-journey-reali.md`.
 
 Prima con la funzione Test, che calcola il percorso senza attivare il journey, poi con l'attivazione del journey.
-La fine del wait "1 day" e le scritture in `DE_WEB_Churn` sono ancora da verificare.
+Dopo il wait "1 day" (8 dicembre) l'Update contact WEB ha scritto in `DE_WEB_Churn` le 9 righe attese
+(`docs/v1/evidenze/upsell-gas-DE_WEB_Churn.png`).
 
 ### Confermato
 

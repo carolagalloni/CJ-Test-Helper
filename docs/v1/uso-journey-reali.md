@@ -86,7 +86,7 @@ di contatti passati da ogni attività ([canvas](evidenze/upsell-gas-attivazione-
 | Controllo Conversione (casi 1-3) | 9 | 9 | Superato |
 | Exit Journey dopo Conversione_Avvenuta | 0 | nessun contatto | Superato |
 | 1 day (casi 1-3) | 9 | 9 | Superato |
-| WEB (Update contact) ed Exit on day 1 | 9, dopo 1 giorno | nessun contatto al momento dello screenshot: i 9 contatti sono nel wait "1 day" | Da verificare dopo il wait |
+| WEB (Update contact), dopo il wait "1 day" | 9, dopo 1 giorno | 9 righe in `DE_WEB_Churn` l'8 dicembre (sotto) | Superato |
 
 Il branch SMS (caso 2) passa da un Join, che non ha un contatore: i suoi 3 contatti si leggono come differenza tra
 Canale Preferenziale (9) ed Email Offerta più Push Notification (3 + 3), e si ritrovano in Controllo Conversione (9).
@@ -105,8 +105,19 @@ L'attività scrive il numero `1` in InvioPush, un Boolean, che viene memorizzato
 scritto dal journey: è il valore di default del campo (`GetDate()`), valorizzato quando l'Update contact inserisce la
 riga. Nessun altro contatto di test ha una riga in `DE_PUSH_Upsell`.
 
-Da completare dopo il wait: il passaggio dei 9 contatti da WEB a Exit on day 1 e le righe dei contatti di test in
-`DE_WEB_Churn` (Channel = WEB, casi 1-3). **Invii delle email.** Gli indirizzi dei contatti sono non recapitabili (`<chiave>@example.invalid`): le email Email
+Dopo il wait "1 day", l'Update contact "WEB" ha scritto in `DE_WEB_Churn` una riga per ciascuno dei 9 contatti dei
+casi 1-3, come atteso ([evidenza](evidenze/upsell-gas-DE_WEB_Churn.png); lo screenshot è ritagliato alle sole righe
+di test, le altre righe della tabella non sono dati di test):
+
+| SubscriberKey | Channel | Livello_Churn | Data_ingaggio | Atteso | Esito |
+| --- | --- | --- | --- | --- | --- |
+| da TST_R02_C0001 a TST_R02_C0009 | WEB | vuoto | 08 December 2026 11:43 | Channel = WEB, casi 1-3 | Superato |
+
+Nessun contatto del caso 4 (C0010-C0012) ha una riga in `DE_WEB_Churn`. Data_ingaggio è un giorno e un minuto dopo
+quella delle righe di `DE_PUSH_Upsell` (07 December 2026 11:42), coerente con il wait "1 day". L'uscita da Exit on day 1
+non è stata fotografata sul canvas; dopo WEB il percorso non ha altre attività.
+
+**Invii delle email.** Gli indirizzi dei contatti sono non recapitabili (`<chiave>@example.invalid`): le email Email
 Offerta (caso 1) ed Email Recall (caso 3) sono state inviate e sono andate in bounce, come atteso (verificato dal
 tester sul tracking degli invii). Il bounce non ha fermato i contatti: tutti e 9 sono arrivati a Controllo
 Conversione e al wait "1 day".
@@ -151,8 +162,7 @@ Package Manager sono stati importati senza errori, e Journey Builder instrada og
 lungo il percorso previsto dal testbook: 4 casi su 4, 7 contatti su 7. Anche i due branch che il generatore
 segnala come non raggiungibili trovano riscontro: nessun contatto passa da Conversione_Avvenuta né da Open Push, a
 conferma del rilievo da portare al cliente. Dopo l'attivazione, i 12 contatti sono entrati e si sono distribuiti
-sulle attività esattamente come previsto: 12 su 12 sulle attività finora raggiunte.
+sulle attività esattamente come previsto, e i valori scritti dagli Update contact in `DE_PUSH_Upsell` (3 righe) e,
+dopo il wait di 1 giorno, in `DE_WEB_Churn` (9 righe) sono quelli attesi.
 
-Prossimi passi: dopo il wait di 1 giorno, verificare l'uscita dei 9 contatti da WEB e le righe scritte in
-`DE_WEB_Churn` e `DE_PUSH_Upsell`; eseguire gli altri tre journey
-della sezione 5.
+Prossimi passi: eseguire gli altri tre journey della sezione 5.
