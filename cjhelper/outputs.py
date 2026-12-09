@@ -68,6 +68,8 @@ from .datagen import (
 from .graph import is_split
 from .model import (
     ENTRY_AUTOMATION,
+    GROUP_CHANNEL,
+    GROUP_OUTCOME,
     ENTRY_OTHER,
     ENTRY_RUN_ONCE,
     ENTRY_SCHEDULED,
@@ -1907,7 +1909,15 @@ def _section_summary(result: GenerationResult) -> str:
               "seguono lo stesso percorso fino all'eventuale random split.")
     if TESTBOOK_FILE in result.files:
         terms += f" Ogni caso è un test di {TESTBOOK_FILE}."
-    return "\n\n".join(["## Riepilogo", text, terms, _md_table(["Voce", "Numero"], rows)])
+    parts = ["## Riepilogo", text, terms]
+    removed = coverage.stats.get("excluded_cases", 0)
+    if removed:
+        # Spec, "Test groups": "The page and report.md say how many cases were removed and which groups."
+        rows += [["Casi esclusi dal tester", removed], ["Contatti esclusi dal tester", coverage.stats.get("excluded_contacts", 0)]]
+        parts.append(f"Il tester ha escluso {_plural(removed, 'caso', 'casi')} della copertura completa, quelli dei "
+                     f"gruppi di test {excluded_groups_text(result)}. I branch coperti solo da quei casi risultano "
+                     "non coperti, con il motivo.")
+    return "\n\n".join(parts + [_md_table(["Voce", "Numero"], rows)])
 
 
 def _section_checks(result: GenerationResult) -> str:
@@ -2780,6 +2790,7 @@ _SETTING_LABELS = {
     "generation_time": "Ora di generazione",
     "entry_time": "Ora di ingresso",
     "min_validity_days": "Validità minima dei dati (giorni)",
+    "excluded_groups": "Gruppi di test esclusi",
 }
 
 
@@ -2807,6 +2818,9 @@ def _setting_text(name: str, value, result: GenerationResult) -> str:
         return _plural(value, "ora", "ore")
     if name == "date_format" and isinstance(value, str):
         return _human_date_format(value)
+    if name == "excluded_groups":
+        return excluded_groups_text(result) or "nessuno"
+
     if value is None or value == "":
         return "nessuno"
     if isinstance(value, bool):
@@ -2814,6 +2828,22 @@ def _setting_text(name: str, value, result: GenerationResult) -> str:
     if isinstance(value, tuple):
         return ".".join(str(part) for part in value)
     return str(value)
+
+
+def excluded_groups_text(result: GenerationResult) -> str:
+    """Spec, "Test groups": the excluded groups as the page names them ("Canale Email, Esito DM"), "" for none."""
+    groups = {g.id: g for g in getattr(result.coverage, "groups", None) or []}
+    names = []
+    for gid in result.settings.excluded_groups:
+        group = groups.get(gid)
+        if group is None:
+            names.append(f"{gid} (non presente in questo journey)")
+        else:
+            names.append(f"{GROUP_KIND_NAMES.get(group.kind, group.kind)} {group.label}")
+    return ", ".join(names)
+
+
+GROUP_KIND_NAMES = {GROUP_CHANNEL: "Canale", GROUP_OUTCOME: "Esito"}
 
 
 def _section_settings(result: GenerationResult) -> str:

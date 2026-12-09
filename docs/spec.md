@@ -619,3 +619,65 @@ Manager does.
   Content Builder read permission the email content cannot be read, so the generator does not know whether an
   email holds a link (click branches), exactly as when an export lacks the asset.
 - The report names the source: business unit, journey version, status and last modification.
+
+## Page changes, test groups and memory (9 December 2026)
+
+Decided by the user on 9 December 2026, from a list of changes requested by the team. Where these rules differ
+from an earlier section ("Out of scope: storage of past runs", "nothing stored", the four steps of the page, the
+columns of `scenarios.csv`, `scenarios.csv` byte-identical on the pilot), they win. With no test group excluded,
+every data CSV is unchanged.
+
+### Settings on the page
+
+- The validity window is one range slider with two handles (days from the generation, from -30 to +90); it sets
+  the same two settings as before.
+- The date format is a picklist of common formats in which the tester can also type a format by hand. A typed
+  format is a .NET-like pattern (`DD/MM/YYYY HH:MM`, where `MM` after `HH:` is minutes) or a Python `strftime`
+  pattern; the default is unchanged. Whether the import accepts a format stays the assumption listed earlier.
+
+### Preview of the testbook
+
+After a generation the page shows how many tests the testbook holds (one per case) and a preview of them (ID,
+test name, note), before the download.
+
+### Test groups
+
+- Every case belongs to groups of two kinds, computed by fixed rules from its expected path, never by an LLM:
+  - **Channel**: "Email" when the path sends an email, "SMS" when it sends an SMS, "Nessun invio" when it sends
+    neither (a case can be in both Email and SMS).
+  - **Outcome**: the name of the last activity of the expected path; "Criteri di uscita" when the exit criteria
+    take the contact out; "Percorso non noto" when the path is unknown past an unsupported element.
+  - A statistical case belongs to the groups of every branch of its random split.
+- After a generation the page lists the groups with their cases and contacts, all selected. The tester can
+  deselect groups and generate again: every case that belongs to at least one deselected group is removed. Its
+  contacts get no rows and it has no test in the testbook; a scenario left with no case is removed. Scenarios,
+  cases and keys are numbered again over what remains, so the files stay consistent and every trust check
+  applies as before.
+- The cover is not computed again: the remaining cases are a subset of the full cover. A branch covered only by
+  removed cases is reported as not covered, with the reason "excluded by the tester" and the groups. The page
+  and report.md say how many cases were removed and which groups.
+- The excluded groups are a setting: report.md lists them under the settings used, and the same JSON and
+  settings still give the same files.
+
+### Row key in scenarios.csv
+
+`scenarios.csv` gets, after its fixed columns, one column per primary-key field of each scenario-level table,
+named `<Table>.<Field>`, holding the key of the scenario's row in that table's CSV (`DE_NCRM_AD_HOC_CONFIG.CampaignName`
+in the pilot). The data CSVs keep exactly the columns of their schema.
+
+### Final step
+
+The page has a fifth step, shown once the data is generated: it says the work in the page is finished and lists
+what to do next (download, import in the order of report.md, run the scenarios with the testbook, a new run
+identifier for a new attempt).
+
+### Memory between visits
+
+- After each generation the page saves a memory in JSON in the tester's browser (local storage of the page's
+  origin) and offers it as a file to download. It holds: the journey (name, key, source), the settings used,
+  the excluded groups and a summary of the last run (run identifier, time, counts).
+- It never holds the export, the generated files or Marketing Cloud credentials.
+- When the tester comes back, step 1 shows the saved memory. Loading the same journey (by key) restores its
+  settings and excluded groups; a memory file can be loaded instead, on another browser or computer. The page
+  suggests the next run identifier, because each generation needs a new one.
+- The memory lives on the tester's computer only: nothing is stored on the server, which is shared by the team.

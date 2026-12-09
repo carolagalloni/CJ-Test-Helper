@@ -120,8 +120,11 @@ from .model import (
     STATUS_NOT_COVERED,
     Activity,
     BranchRef,
+    GROUP_CHANNEL,
+    GROUP_OUTCOME,
     BranchStatus,
     Case,
+    CaseGroup,
     Condition,
     ContactClass,
     CoverageResult,
@@ -541,6 +544,9 @@ class CoverageEngine:
         self.entry_time = settings.entry_time or self.now
         self.schema = graph.Schema(package.tables)
         self.warnings: list[str] = []
+        # Spec, "Test groups": branch -> labels of the excluded groups whose removed cases crossed it, for the
+        # branches that only removed cases covered.
+        self.excluded_refs: dict[BranchRef, list[str]] = {}
         # Spec, "Row present or absent": lower-case table -> its field linked to the contact key (canonical).
         self.row_fields: dict[str, FieldRef] = {}
         for ref in table_model.existence_tested.values():
@@ -2054,6 +2060,8 @@ class CoverageEngine:
             entry = pending.setdefault(key_of(assignment), {"values": assignment, "det": [], "stat": []})
             entry["stat"].append((class_id, manual, leaves))
 
+        groups, removed = self._apply_exclusions(pending)
+
         def has_manual(entry: dict) -> bool:
             return any(l.manual for l in entry["det"]) or any(m for _, m, _ in entry["stat"])
 
@@ -2126,6 +2134,8 @@ class CoverageEngine:
             "exit_targets": len(exit_targets),
             "exit_targets_covered": sum(1 for b in exit_targets if b.status != STATUS_NOT_COVERED),
         }
+        if removed[0]:
+            stats["excluded_cases"], stats["excluded_contacts"] = removed
         return CoverageResult(
             scenarios=scenarios, branches=branches, classes=self.classes,
             scenario_fields=list(self.scenario_fields), contact_fields=list(self.contact_fields),
@@ -2137,7 +2147,75 @@ class CoverageEngine:
             row_fields={linked[0]: linked for linked in self.row_fields.values()},
             unsupported_reasons=dict(self.stopped_at),
             exit_targets=exit_targets, validity_days=min(validities) if validities else None,
-            perishable=perishable)
+            perishable=perishable, groups=groups)
+
+    # -- test groups (spec, "Test groups", 9 December 2026) --------------------------------
+
+    def _leaf_refs(self, leaf: Leaf) -> list[BranchRef]:
+        return [(st.activity_key, st.outcome_key) for st in leaf.steps if st.outcome_key is not None] + \
+            self._exit_refs(leaf)
+
+    def _apply_exclusions(self, pending: dict[tuple, dict]) -> tuple[list[CaseGroup], tuple[int, int]]:
+        """The groups of the full cover, with their counts; then, when the settings exclude groups, the cases
+        that belong to one of them are taken out of ``pending`` (a scenario left with nothing goes too), and the
+        branches only they crossed are kept in ``excluded_refs`` for their reason. Returns the groups and the
+        number of cases and contacts removed."""
+        excluded = set(self.settings.excluded_groups)
+        labels: dict[str, tuple[str, str]] = {}
+        counts: dict[str, list[int]] = {}
+        items = []   # (entry, kind, item, group ids, leaves, contacts)
+        for entry in pending.values():
+            for leaf in entry["det"]:
+                items.append((entry, "det", leaf, [leaf], self.settings.contacts_per_case))
+            for group in entry["stat"]:
+                items.append((entry, "stat", group, group[2], self.settings.contacts_per_random_case))
+        marked = []
+        for entry, kind, item, leaves, contacts in items:
+            ids = []
+            for leaf in leaves:
+                for gid, gkind, label in case_groups(self.journey, leaf):
+                    labels.setdefault(gid, (gkind, label))
+                    if gid not in ids:
+                        ids.append(gid)
+            for gid in ids:
+                count = counts.setdefault(gid, [0, 0])
+                count[0] += 1
+                count[1] += contacts
+            marked.append((entry, kind, item, leaves, contacts, ids))
+        order = sorted(labels, key=lambda gid: (labels[gid][0] != GROUP_CHANNEL, gid not in CHANNEL_ORDER,
+                                                CHANNEL_ORDER.index(gid) if gid in CHANNEL_ORDER else 0,
+                                                labels[gid][1].lower(), gid))
+        groups = [CaseGroup(gid, labels[gid][0], labels[gid][1], counts[gid][0], counts[gid][1],
+                            excluded=gid in excluded) for gid in order]
+        if not excluded:
+            return groups, (0, 0)
+        kept_refs: set[BranchRef] = set()
+        removed_refs: dict[BranchRef, list[str]] = {}
+        removed_cases = removed_contacts = 0
+        for entry, kind, item, leaves, contacts, ids in marked:
+            hit = [labels[gid][1] for gid in ids if gid in excluded]
+            refs = [ref for leaf in leaves for ref in self._leaf_refs(leaf)]
+            if not hit:
+                kept_refs.update(refs)
+                continue
+            removed_cases += 1
+            removed_contacts += contacts
+            entry[kind] = [x for x in entry[kind] if x is not item]
+            for ref in refs:
+                names = removed_refs.setdefault(ref, [])
+                names.extend(label for label in hit if label not in names)
+        self.excluded_refs = {ref: names for ref, names in removed_refs.items() if ref not in kept_refs}
+        for key in [key for key, entry in pending.items() if not entry["det"] and not entry["stat"]]:
+            del pending[key]
+        return groups, (removed_cases, removed_contacts)
+
+    def _excluded_reason(self, ref: BranchRef) -> Optional[str]:
+        names = self.excluded_refs.get(ref)
+        if not names:
+            return None
+        what = "gruppo" if len(names) == 1 else "gruppi"
+        return (f"escluso dal tester: i casi che lo coprivano appartengono al {what} di test esclus"
+                f"{'o' if len(names) == 1 else 'i'} " + ", ".join(f"'{n}'" for n in names))
 
     # -- validity of the data (spec, step 3) ----------------------------------------------
 
@@ -2455,6 +2533,9 @@ class CoverageEngine:
                                              STATUS_NOT_COVERED,
                                              f"richiede un open o un click che non si può fare: {reason}; i casi esistono",
                                              ids))
+            elif self._excluded_reason(ref):
+                statuses.append(BranchStatus(activity.key, activity.name, activity.kind, outcome.key, label,
+                                             STATUS_NOT_COVERED, self._excluded_reason(ref), []))
             else:
                 behind = None
                 if activity.key in self.reached_activities or activity.key in unsupported:
@@ -2527,7 +2608,8 @@ class CoverageEngine:
                                         f"richiede un open o un click che non si può fare: {blocked[ref][0][1]}; i casi esistono",
                                         sorted({cid for cid, _ in blocked[ref]})))
             else:
-                out.append(BranchStatus(*head, STATUS_NOT_COVERED, self._exit_not_covered_reason(exit_), []))
+                reason = self._excluded_reason(ref) or self._exit_not_covered_reason(exit_)
+                out.append(BranchStatus(*head, STATUS_NOT_COVERED, reason, []))
         return out
 
     def _exit_not_covered_reason(self, exit_: JourneyFilter) -> str:
@@ -2797,6 +2879,37 @@ def expected_range(n: int, p: float) -> tuple[int, int]:
     low = max(1, int(round(mean - 2 * sd)))
     high = min(n - 1, int(round(mean + 2 * sd)))
     return (low, max(low, high))
+
+
+CHANNEL_ORDER = ("channel:email", "channel:sms", "channel:none")
+OUTCOME_EXIT = "outcome:exit"
+OUTCOME_UNKNOWN = "outcome:unknown"
+
+
+def case_groups(journey, leaf) -> list[tuple[str, str, str]]:
+    """Spec, "Test groups": the groups of one simulated path, as (id, kind, label), by fixed rules on the path.
+
+    Channel: "Email" when it sends an email, "SMS" when it sends an SMS, "Nessun invio" when neither. Outcome: the
+    name of the last activity of the path; "Criteri di uscita" when the exit criteria take the contact out;
+    "Percorso non noto" past an unsupported element. ``leaf`` is anything with ``emails_sent``, ``sms_sent``,
+    ``exit_by_criteria``, ``unknown_from`` and ``end_activity_key``."""
+    out: list[tuple[str, str, str]] = []
+    if leaf.emails_sent:
+        out.append(("channel:email", GROUP_CHANNEL, "Email"))
+    if leaf.sms_sent:
+        out.append(("channel:sms", GROUP_CHANNEL, "SMS"))
+    if not leaf.emails_sent and not leaf.sms_sent:
+        out.append(("channel:none", GROUP_CHANNEL, "Nessun invio"))
+    if leaf.exit_by_criteria:
+        out.append((OUTCOME_EXIT, GROUP_OUTCOME, "Criteri di uscita"))
+    elif leaf.unknown_from:
+        out.append((OUTCOME_UNKNOWN, GROUP_OUTCOME, "Percorso non noto"))
+    else:
+        key = leaf.end_activity_key
+        activity = journey.activities.get(key) if key else None
+        name = ((activity.name if activity is not None else "") or key or "fine del journey").strip()
+        out.append((f"outcome:{name}", GROUP_OUTCOME, name))
+    return out
 
 
 def compute_coverage(package: Package, table_model: TableModel, settings: Settings,

@@ -1210,3 +1210,55 @@ def test_statistical_case_with_a_manual_action_describes_every_outcome_of_the_ra
     assert ends[("EMAIL-A",)] == {"branchResult-1": "UPD-A-YES", "branchResult-2": "UPD-B-NO"}
     assert ends[("EMAIL-B",)] == {"branchResult-1": "UPD-A-NO", "branchResult-2": "UPD-B-YES"}
     assert all(b.status == STATUS_COVERED or b.status == STATUS_MANUAL for b in r.branches)
+
+
+# ---------------------------------------------------------------------------
+# Test groups (spec, "Page changes, test groups and memory", 9 December 2026)
+# ---------------------------------------------------------------------------
+
+def _one_split(**options):
+    from datetime import datetime as _dt
+    from pathlib import Path as _Path
+
+    from cjhelper import pipeline as _pipeline
+    from cjhelper.model import Settings as _Settings
+    export = _Path(__file__).resolve().parent.parent / "examples" / "one_split" / "package.json"
+    return _pipeline.generate(str(export), _Settings(generation_time=_dt(2026, 12, 9, 10, 0), **options),
+                              with_testbook=False)
+
+
+def test_groups_by_channel_and_outcome_with_counts():
+    result = _one_split()
+    groups = {g.id: g for g in result.coverage.groups}
+    # No send on either path; each path ends at its own update contact.
+    assert set(groups) == {"channel:none", "outcome:Log loyal", "outcome:Log not loyal"}
+    assert [g.kind for g in result.coverage.groups][0] == "channel"
+    assert groups["channel:none"].case_count == len(result.coverage.cases)
+    assert groups["outcome:Log loyal"].contact_count == 3
+    assert not any(g.excluded for g in result.coverage.groups)
+    assert "excluded_cases" not in result.coverage.stats
+
+
+def test_excluding_a_group_removes_its_cases_and_reports_the_branch():
+    full = _one_split()
+    result = _one_split(excluded_groups=("outcome:Log loyal",))
+    assert len(result.coverage.cases) == len(full.coverage.cases) - 1
+    assert result.coverage.stats["excluded_cases"] == 1
+    assert result.coverage.stats["excluded_contacts"] == 3
+    # Numbered again over what remains: the files stay consistent and every trust check passes.
+    assert [s.id for s in result.coverage.scenarios] == [f"S{n:02d}" for n in range(1, len(result.coverage.scenarios) + 1)]
+    assert all(c.passed for c in result.checks), [c for c in result.checks if not c.passed]
+    branch = next(b for b in result.coverage.branches if b.outcome_key == "path_a")
+    assert branch.status == "not covered"
+    assert branch.reason.startswith("escluso dal tester") and "'Log loyal'" in branch.reason
+    assert {g.id: g.excluded for g in result.coverage.groups}["outcome:Log loyal"] is True
+    report = result.files["report.md"].decode("utf-8")
+    assert "Esito Log loyal" in report and "Casi esclusi dal tester" in report
+
+
+def test_no_exclusion_leaves_the_files_unchanged():
+    plain = _one_split()
+    unknown = _one_split(excluded_groups=("outcome:does not exist",))
+    for name in plain.files:
+        if name.endswith(".csv"):
+            assert plain.files[name] == unknown.files[name], name

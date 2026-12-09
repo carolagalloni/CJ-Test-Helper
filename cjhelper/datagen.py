@@ -1389,7 +1389,8 @@ class _Generator:
                                   rows=rows_by_table[table.name])
             for table, _ in self._tables_plan
         }
-        return GeneratedData(tables=tables, contacts=contacts, scenarios_rows=self._scenario_rows(scenarios),
+        return GeneratedData(tables=tables, contacts=contacts,
+                             scenarios_rows=self._scenario_rows(scenarios, rows_by_table),
                              placeholders=self.placeholders, warnings=self.warnings)
 
     @staticmethod
@@ -1617,12 +1618,27 @@ class _Generator:
 
     # -- scenarios.csv ----------------------------------------------------------------------
 
-    def _scenario_rows(self, scenarios: list[Scenario]) -> list[dict[str, Value]]:
+    def _row_key_columns(self, rows_by_table: dict[str, list[dict[str, Value]]]) -> list[tuple[str, str, str]]:
+        """Spec, "Row key in scenarios.csv" (9 December 2026): (table, field, column) for each primary-key field
+        of each scenario-level table with a CSV, in table plan and schema order."""
+        out = []
+        for table, level in self._tables_plan:
+            if level != LEVEL_SCENARIO or table.name not in rows_by_table:
+                continue
+            for f in _schema_fields(table):
+                if f.is_primary_key:
+                    out.append((table.name, f.name, f"{table.name}.{f.name}"))
+        return out
+
+    def _scenario_rows(self, scenarios: list[Scenario],
+                       rows_by_table: Optional[dict[str, list[dict[str, Value]]]] = None) -> list[dict[str, Value]]:
         """Spec, "Outputs": "scenarios.csv: One row per scenario: its key, its scenario-level values, run
         order, what to activate". Under one active scenario at a time, only the first is active at the
         start; ``activation_field`` names the field to set to True on the scenario's row when its turn comes."""
         rows: list[dict[str, Value]] = []
-        for scenario in scenarios:
+        rows_by_table = rows_by_table or {}
+        key_columns = self._row_key_columns(rows_by_table)
+        for number, scenario in enumerate(scenarios):
             keys = [key for case in scenario.cases for key in case.contact_keys]
             active = not self._one_active or scenario is self._active_scenario
             row: dict[str, Value] = {
@@ -1638,9 +1654,13 @@ class _Generator:
                 "activation_field": (f"{self._activation_ref[0]}.{self._activation_ref[1]}"
                                      if self._one_active and self._activation_ref is not None else None),
             }
+            # The scenario-level tables have one row per scenario, in run order (``run``).
+            for table_name, field_name, column in key_columns:
+                table_rows = rows_by_table[table_name]
+                row[column] = table_rows[number].get(field_name) if number < len(table_rows) else None
             for ref in self.coverage.scenario_fields:
                 column, value = self._scenario_field(ref, scenario)
-                row[column] = value
+                row.setdefault(column, value)
             rows.append(row)
         return rows
 

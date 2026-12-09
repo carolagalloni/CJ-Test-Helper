@@ -55,7 +55,7 @@ _ROOT = str(Path(__file__).resolve().parent.parent)
 if not __package__ and _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from cjhelper import apisource, loader, outputs, pipeline, sfmc, tables  # noqa: E402
+from cjhelper import apisource, loader, memory, outputs, pipeline, sfmc, tables  # noqa: E402
 from cjhelper.loader import LoadError  # noqa: E402
 from cjhelper.model import (  # noqa: E402
     ENTRY_AUTOMATION,
@@ -71,7 +71,10 @@ from cjhelper.model import (  # noqa: E402
     KIND_WAIT_ATTRIBUTE,
     KIND_WAIT_DURATION,
     KIND_WAIT_STO,
+    GROUP_CHANNEL,
+    GROUP_OUTCOME,
     STATUS_NOT_COVERED,
+    CaseGroup,
     FieldRef,
     GenerationResult,
     Journey,
@@ -88,8 +91,9 @@ STEP_UPLOAD = "Carica l'export"
 STEP_REVIEW = "Verifica il rilevamento"
 STEP_SETTINGS = "Impostazioni"
 STEP_GENERATE = "Genera e scarica"
+STEP_FINISH = "Come proseguire"
 STEPPER = (("Carica", "Export del package"), ("Verifica", "Cosa è stato rilevato"),
-           ("Imposta", "Valori modificabili"), ("Genera e scarica", ""))
+           ("Imposta", "Valori modificabili"), ("Genera e scarica", ""), ("Fine", "Come proseguire"))
 # Spec v2: step 1 offers the journeys of the business unit, read from the APIs, when the SFMC_* variables are set.
 STEP_SOURCE = "Scegli il journey"
 STEPPER_API = ("Scegli", "Journey da Marketing Cloud")
@@ -137,6 +141,12 @@ DETAIL_LIMIT = 20        # details shown under a failed trust check
 DETECTION_KEY = "cjhelper.detection"   # st.session_state: (file digest, DetectionSummary)
 RESULT_KEY = "cjhelper.result"         # st.session_state: StoredRun of the last generation
 PENDING_KEY = "cjhelper.pending"       # st.session_state: (file digest, Settings) from the click to the generation
+EXCLUDED_KEY = "cjhelper.excluded"     # st.session_state: (file digest, excluded group ids) for the next generation
+MEMORY_KEY = "cjhelper.memory"         # st.session_state: the memory read from the browser or a file (dict), or None
+MEMORY_SAVE_KEY = "cjhelper.memory_save"   # st.session_state: memory text the browser is to store
+MEMORY_FORGET_KEY = "cjhelper.memory_forget"   # st.session_state: True when the browser is to drop its memory
+MEMORY_FILE_KEY = "cjhelper.memory_file"   # the uploader of a memory file
+MEMORY_STORE_KEY = "cjhelper.memory_store"   # the browser storage component
 UPLOAD_KEY = "cjhelper.upload"         # the file uploader
 SOURCE_KEY = "cjhelper.source"         # spec v2: Marketing Cloud or an export
 PICK_KEY = "cjhelper.pick"             # spec v2: the journey picked in the list
@@ -228,6 +238,14 @@ SETTING_HELP: dict[str, str] = {
                           "classi di valori lo permettono. Con 0 i dati vanno attivati lo stesso giorno."),
 }
 DEFAULT_DATE_PATTERN = "YYYY-MM-DD HH:MM"     # how the spec writes the default date format
+# Spec, "Settings on the page" (9 December 2026): the validity window as one range slider, the date format as a
+# picklist in which a format can also be typed.
+WINDOW_LABEL = "Finestra di validità (giorni dalla generazione)"
+WINDOW_RANGE = (-30, 90)
+DATE_FORMATS = ("%Y-%m-%d %H:%M", "%Y-%m-%d", "%d/%m/%Y %H:%M", "%d/%m/%Y", "%m/%d/%Y %H:%M", "%Y-%m-%dT%H:%M:%S")
+DATE_FORMAT_HELP = ("Scegli un formato o scrivine uno a mano, per esempio DD/MM/YYYY HH:MM (MM dopo HH: sono i "
+                    "minuti) oppure un formato strftime come %d/%m/%Y.")
+_DATE_TOKENS = re.compile(r"YYYY|YY|MM|DD|HH|hh|mm|SS|ss")
 
 # What each file of the zip is for (spec, "Outputs").
 FILE_PURPOSES: dict[str, str] = {
@@ -398,11 +416,59 @@ def settings_from_form(values: Mapping[str, Any]) -> Settings:
     return Settings(
         **{name: int(values[name]) for name in NUMBER_SETTINGS},
         **{name: str(values[name] or "").strip() for name in TEXT_SETTINGS},
-        date_format=str(values["date_format"]),
+        date_format=date_format_code(values["date_format"]),
         one_active_scenario=one_active,
         activation_field=tuple(activation) if activation else None,
         case_insensitive_text=bool(values["case_insensitive_text"]),
+        excluded_groups=tuple(values.get("excluded_groups") or ()),
     )
+
+
+def date_format_code(text: str) -> str:
+    """A date format as Python writes it. A typed .NET-like pattern (``DD/MM/YYYY HH:MM``) is converted: ``MM``
+    right after an hour token and a colon means minutes, otherwise month; a text holding ``%`` is kept as it is."""
+    text = str(text or "").strip()
+    if not text or "%" in text:
+        return text
+    out: list[str] = []
+    last = ""
+    position = 0
+    for match in _DATE_TOKENS.finditer(text):
+        out.append(text[position:match.start()])
+        token = match.group(0)
+        between = text[position:match.start()]
+        if token == "MM":
+            code = "%M" if last == "hour" and between.strip() == ":" else "%m"
+        else:
+            code = {"YYYY": "%Y", "YY": "%y", "DD": "%d", "HH": "%H", "hh": "%H", "mm": "%M", "SS": "%S",
+                    "ss": "%S"}[token]
+        last = "hour" if token in ("HH", "hh") else ""
+        out.append(code)
+        position = match.end()
+    out.append(text[position:])
+    return "".join(out)
+
+
+def date_format_error(code: str) -> Optional[str]:
+    """Why a date format cannot be used, or None. It must write a date (year, month and day)."""
+    if not code:
+        return "Scegli o scrivi un formato delle date."
+    if not all(part in code for part in ("%d", "%m")) or not ("%Y" in code or "%y" in code):
+        return f"Il formato {code} non scrive anno, mese e giorno: scegline uno dall'elenco o correggilo."
+    try:
+        datetime(2026, 12, 9, 10, 30).strftime(code)
+    except ValueError:
+        return f"Il formato {code} non è valido."
+    return None
+
+
+def date_format_label(code: str, now: datetime) -> str:
+    """A format in the picklist: as the spec writes it, with an example."""
+    try:
+        example = now.strftime(code)
+    except ValueError:
+        example = ""
+    return f"{outputs._human_date_format(code)} · {example}" if example else code
 
 
 def days_text(days: int) -> str:
@@ -1066,13 +1132,12 @@ def _settings_form(summary: DetectionSummary, running: bool) -> tuple[Settings, 
             with right:
                 values["fake_phone"] = _text("fake_phone", defaults)
             _label("Date")
-            left, right = st.columns(2, vertical_alignment="bottom")
-            with left:
-                values["window_start_days"] = _number("window_start_days", defaults)
-                st.caption(_md(days_text(int(values["window_start_days"]))))
-            with right:
-                values["window_end_days"] = _number("window_end_days", defaults)
-                st.caption(_md(days_text(int(values["window_end_days"]))))
+            start, end = int(defaults["window_start_days"]), int(defaults["window_end_days"])
+            low, high = min(WINDOW_RANGE[0], start, end), max(WINDOW_RANGE[1], start, end)
+            window = st.slider(WINDOW_LABEL, min_value=low, max_value=high, value=(min(start, end), max(start, end)),
+                               step=1, help="Trascina i due estremi: inizio e fine della finestra di validità.")
+            values["window_start_days"], values["window_end_days"] = int(window[0]), int(window[1])
+            st.caption(_md(window_text(values["window_start_days"], values["window_end_days"])))
             left, right = st.columns(2, vertical_alignment="bottom")
             with left:
                 values["wait_offset_hours"] = _number("wait_offset_hours", defaults)
@@ -1082,7 +1147,7 @@ def _settings_form(summary: DetectionSummary, running: bool) -> tuple[Settings, 
             left, right = st.columns(2, vertical_alignment="bottom")
             with left:
                 values["min_validity_days"] = _number("min_validity_days", defaults, min_value=0)
-            values["date_format"] = _text("date_format", defaults)
+            values["date_format"] = _date_format(defaults)
             st.caption(_md(date_format_note(datetime.now())))
             _label("Scenari")
             values["one_active_scenario"] = st.checkbox(SETTING_LABELS["one_active_scenario"],
@@ -1103,6 +1168,28 @@ def _settings_form(summary: DetectionSummary, running: bool) -> tuple[Settings, 
         submitted = st.form_submit_button(GENERATE_LABEL, type="primary", disabled=running)
         st.caption(GENERATE_NOTE)
     return settings_from_form(values), submitted
+
+
+def _date_format(defaults: Mapping[str, Any]) -> str:
+    """The date format: a picklist of common formats, in which a format can also be typed."""
+    now = datetime.now()
+    current = str(defaults["date_format"])
+    options = list(DATE_FORMATS) + ([current] if current not in DATE_FORMATS else [])
+    picked = st.selectbox(SETTING_LABELS["date_format"], options, index=options.index(current),
+                          format_func=lambda code: date_format_label(date_format_code(code), now),
+                          accept_new_options=True, help=DATE_FORMAT_HELP)
+    return str(picked if picked is not None else current)
+
+
+def window_text(start: int, end: int) -> str:
+    """The validity window in words: "Da 1 giorno prima della generazione a 7 giorni dopo la generazione."."""
+    def bound(days: int) -> str:
+        if days == 0:
+            return "l'ora di generazione"
+        return f"{_count(abs(days), 'giorno', 'giorni')} {'prima della' if days < 0 else 'dopo la'} generazione"
+    first = "Dall'ora di generazione" if start == 0 else f"Da {bound(start)}"
+    second = "all'ora di generazione" if end == 0 else f"a {bound(end)}"
+    return f"{first} {second}."
 
 
 def _number(name: str, defaults: Mapping[str, Any], min_value: Optional[int] = None) -> int:

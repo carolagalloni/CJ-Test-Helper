@@ -143,7 +143,7 @@ def test_generated_csv_writes_booleans_and_nulls_as_the_spec_says():
 def test_scenarios_csv():
     result = build_result()
     header, rows = read_csv(result.files[SCENARIOS_FILE])
-    assert header == SCENARIO_COLUMNS + [f"{CONFIG}.CHANNEL"]
+    assert header == SCENARIO_COLUMNS + [f"{CONFIG}.CampaignName", f"{CONFIG}.CHANNEL"]
     assert [r["scenario_key"] for r in rows] == ["TST_R01_S01", "TST_R01_S02"]
     assert [r["active_at_start"] for r in rows] == ["yes", "no"]
     assert rows[1]["contact_count"] == "50"

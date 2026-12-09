@@ -495,6 +495,8 @@ class Settings:
     # it must stay valid for at least this many days of late activation where a class of values allows it.
     entry_time: Optional[datetime] = None
     min_validity_days: int = 1
+    # Spec, "Test groups" (9 December 2026): ids of the groups whose cases are removed (CaseGroup.id).
+    excluded_groups: tuple[str, ...] = ()
 
     def contact_key(self, n: int) -> str:
         return f"TST_{self.run_id}_C{n:04d}"
@@ -693,6 +695,22 @@ class Scenario:
     is_statistical: bool = False
 
 
+# Spec, "Test groups" (9 December 2026): the two kinds of group a case belongs to.
+GROUP_CHANNEL = "channel"
+GROUP_OUTCOME = "outcome"
+
+
+@dataclass(frozen=True)
+class CaseGroup:
+    """A group of cases the tester can remove at once. Counts are over the full cover, before any removal."""
+    id: str                          # stable across runs of the same journey: "channel:email", "outcome:<name>"
+    kind: str                        # GROUP_CHANNEL or GROUP_OUTCOME
+    label: str                       # as the page shows it
+    case_count: int
+    contact_count: int
+    excluded: bool = False
+
+
 STATUS_COVERED = "covered"
 STATUS_MANUAL = "covered with manual action"
 STATUS_NOT_COVERED = "not covered"
@@ -742,6 +760,9 @@ class CoverageResult:
     # tolerates), None when nothing depends on the clock; ``perishable`` lists, in plain words, the values it comes from.
     validity_days: Optional[int] = None
     perishable: list[str] = field(default_factory=list)
+    # Spec, "Test groups": every group of the full cover, channels first, and the ids of the cases each case was
+    # before the removal (removed cases are not in ``scenarios``).
+    groups: list[CaseGroup] = field(default_factory=list)
 
     @property
     def cases(self) -> list[Case]:

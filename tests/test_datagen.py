@@ -740,14 +740,17 @@ def test_dotnet_format_fallback_converter():
 
 def test_scenarios_rows_content():
     data = run(build_world())
-    assert list(data.scenarios_rows[0]) == SCENARIO_COLUMNS + [f"{CONFIG}.CHANNEL"]
+    assert list(data.scenarios_rows[0]) == SCENARIO_COLUMNS + [f"{CONFIG}.CampaignName", f"{CONFIG}.CHANNEL"]
     first, second = data.scenarios_rows
     assert first == {
         "scenario_key": "TST_R01_S01", "run_order": "1", "has_manual_action": "True", "is_statistical": "False",
         "case_count": "2", "contact_count": "6", "first_contact_key": "TST_R01_C0001",
-        "last_contact_key": "TST_R01_C0006", "active_at_start": "yes", "activation_field": f"{CONFIG}.ACTIVE", f"{CONFIG}.CHANNEL": "Email",
+        "last_contact_key": "TST_R01_C0006", "active_at_start": "yes", "activation_field": f"{CONFIG}.ACTIVE",
+        f"{CONFIG}.CampaignName": "TST_R01_S01", f"{CONFIG}.CHANNEL": "Email",
     }
     assert second["scenario_key"] == "TST_R01_S02"
+    # Spec, "Row key in scenarios.csv": the key of the scenario's row in the scenario-level table's CSV.
+    assert second[f"{CONFIG}.CampaignName"] == "TST_R01_S02"
     assert second["is_statistical"] == "True"
     assert second["contact_count"] == "50"
     assert (second["first_contact_key"], second["last_contact_key"]) == ("TST_R01_C0007", "TST_R01_C0056")
