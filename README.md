@@ -223,6 +223,14 @@ In alcuni punti i risultati attesi dipendono da comportamenti di Salesforce che 
 
 La pagina è in `cjhelper/app.py` e si avvia con `streamlit run cjhelper/app.py` dalla cartella del repository. Step 1: si sceglie se usare le API (elenco dei journey della business unit) o caricare l'export; poi si verifica cosa è stato rilevato, si modificano le impostazioni, si genera e si scarica lo zip. Per la scelta con le API servono le credenziali: dalle variabili `SFMC_*` oppure inserite nella pagina.
 
+Dal 9 dicembre 2026 (docs/spec.md, "Page changes, test groups and memory"):
+
+- La finestra di validità si imposta con uno slider a due estremi; il formato delle date si sceglie da un elenco o si scrive a mano (`DD/MM/YYYY HH:MM` oppure un formato strftime).
+- Dopo la generazione la pagina mostra l'anteprima del testbook (quanti test, uno per caso) e i gruppi di test, per canale (Email, SMS, Nessun invio) e per esito (ultima attività del percorso). Deselezionando un gruppo e generando di nuovo, i suoi casi escono da CSV e testbook; i branch coperti solo da loro risultano non coperti nel report, con il motivo. Con nessun gruppo escluso i CSV non cambiano.
+- `scenarios.csv` ha una colonna per ogni campo di chiave primaria delle tabelle a livello di scenario (nel pilota `DE_NCRM_AD_HOC_CONFIG.CampaignName`): la chiave della riga dello scenario nel suo CSV.
+- Il quinto step, "Come proseguire", dice che il lavoro nella pagina è finito e cosa fare dopo.
+- Memoria: dopo ogni generazione la pagina salva nel browser (local storage) le impostazioni, i gruppi esclusi e un riepilogo del run, e offre lo stesso JSON da scaricare. Quando si torna e si carica lo stesso journey, le impostazioni vengono ripristinate e viene proposto il run identifier successivo. Nella memoria non finiscono mai l'export, i file generati o le credenziali; sul server non viene salvato nulla.
+
 L'interfaccia, i messaggi del generatore (warning, trust check, errori di lettura) e i testi dei file scaricati sono in italiano; restano in inglese i termini d'uso comune del team, i nomi dei file e le intestazioni di colonna di scenarios.csv e del testbook (vedi docs/brand.md, "Glossario").
 
 ## Per gli sviluppatori

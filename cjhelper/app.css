@@ -27,7 +27,7 @@ header[data-testid="stHeader"] { background: transparent; }
 .cj-rule { height: 3px; background: var(--cj-crimson); margin: 0 calc(50% - 50vw); }
 
 /* Stepper: one line per step, Jet when done, Crimson for the current step. */
-.cj-stepper { display: grid; grid-template-columns: repeat(4, 1fr); margin: 22px 0 6px; }
+.cj-stepper { display: grid; grid-template-columns: repeat(5, 1fr); margin: 22px 0 6px; }
 .cj-stepper div { border-top: 3px solid var(--cj-grey-3); padding: 9px 12px 0 0; font-size: 12px; color: #888; }
 .cj-stepper b { display: block; font-size: 13px; font-weight: 600; color: var(--cj-jet); }
 .cj-stepper .done { border-top-color: var(--cj-jet); }
@@ -88,3 +88,6 @@ header[data-testid="stHeader"] { background: transparent; }
   [class*="st-key-card-"] [data-testid="stExpander"] > details > summary strong { min-width: 0; }
   [class*="st-key-card-"] [data-testid="stExpanderDetails"] { padding-left: 20px; }
 }
+
+/* The browser storage of the memory has nothing to show. */
+.st-key-memory-store { display: none; }

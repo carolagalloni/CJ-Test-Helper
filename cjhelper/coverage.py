@@ -547,6 +547,7 @@ class CoverageEngine:
         # Spec, "Test groups": branch -> labels of the excluded groups whose removed cases crossed it, for the
         # branches that only removed cases covered.
         self.excluded_refs: dict[BranchRef, list[str]] = {}
+        self.group_sets: list[tuple[tuple[str, ...], int]] = []
         # Spec, "Row present or absent": lower-case table -> its field linked to the contact key (canonical).
         self.row_fields: dict[str, FieldRef] = {}
         for ref in table_model.existence_tested.values():
@@ -2147,7 +2148,7 @@ class CoverageEngine:
             row_fields={linked[0]: linked for linked in self.row_fields.values()},
             unsupported_reasons=dict(self.stopped_at),
             exit_targets=exit_targets, validity_days=min(validities) if validities else None,
-            perishable=perishable, groups=groups)
+            perishable=perishable, groups=groups, group_sets=list(self.group_sets))
 
     # -- test groups (spec, "Test groups", 9 December 2026) --------------------------------
 
@@ -2187,6 +2188,7 @@ class CoverageEngine:
                                                 labels[gid][1].lower(), gid))
         groups = [CaseGroup(gid, labels[gid][0], labels[gid][1], counts[gid][0], counts[gid][1],
                             excluded=gid in excluded) for gid in order]
+        self.group_sets = [(tuple(ids), contacts) for _, _, _, _, contacts, ids in marked]
         if not excluded:
             return groups, (0, 0)
         kept_refs: set[BranchRef] = set()

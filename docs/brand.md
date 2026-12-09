@@ -78,7 +78,7 @@ Il giallo `#E5D352` non si usa mai come colore del testo su bianco: il contrasto
 ## Struttura della pagina
 
 - Header bianco con logo, separatore verticale e nome dell'app in Montserrat Light maiuscolo; sotto, una linea Crimson di 3 px.
-- Uno stepper orizzontale con i quattro step della spec: completato (linea Jet), attivo (linea Crimson), da fare (linea `#E1E3EA`).
+- Uno stepper orizzontale con i cinque step della spec (il quinto, "Fine", dal 9 dicembre 2026 dice come proseguire): completato (linea Jet), attivo (linea Crimson), da fare (linea `#E1E3EA`).
 - Ogni step è una card a scomparsa. Uno step completato si chiude e mostra nell'intestazione una riga di riepilogo, così l'intero percorso resta visibile in una schermata.
 - Le anteprime dei CSV sono tabelle, una per file in schede separate, senza pulsante di download: il file completo è nello zip.
 - Una colonna centrale larga al massimo circa 1080 px. Niente sidebar.
@@ -143,3 +143,6 @@ Stessa parola per lo stesso concetto, in tutta l'app e in tutti i file prodotti.
 | direct import, real inbox, time zone | import diretto, inbox reale, fuso orario |
 | How to run (report section) | Come eseguire i test |
 | tester, row (of a CSV) | tester, riga |
+| test group, channel, outcome (of a path) | gruppo di test, canale, esito |
+| memory (saved between visits), memory file | memoria, file di memoria |
+| validity window, date format | finestra di validità, formato delle date |

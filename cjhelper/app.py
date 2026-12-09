@@ -9,6 +9,12 @@ processed in memory and discarded. The tester goes through four steps on the sam
 3. Adjust settings if needed; every setting has a default.
 4. Generate, look at the summary and a preview of each CSV, then download the zip.
 
+Spec, "Page changes, test groups and memory" (9 December 2026), which wins over the lines above: the validity
+window is a range slider and the date format a picklist that also takes a typed format; step 4 previews the
+testbook and lists the test groups, which can be removed by generating again; a fifth step says what comes next;
+a memory (settings, excluded groups, last run) is kept in the browser's local storage and offered as a file,
+never on the server.
+
 Spec, "Behaviour at the edges": "A file that is not valid JSON, or holds no journey, gives a plain
 error message and nothing else."
 
@@ -43,7 +49,7 @@ import sys
 import traceback
 from collections import Counter
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable, Iterator, Mapping, Optional
@@ -122,7 +128,7 @@ LISTING_TEXT = "Lettura dell'elenco dei journey da Marketing Cloud."
 READING_TEXT = "Lettura del journey da Marketing Cloud."
 UPLOAD_LABEL = "Export del package (JSON)"
 UPLOAD_NOTE = ("Il file JSON che Package Manager esporta per il journey. Viene letto in memoria e poi scartato: "
-               "non viene salvato nulla.")
+               "non viene salvato. Nel browser restano solo le impostazioni dell'ultima generazione.")
 GENERATE_LABEL = "Genera"
 GENERATE_NOTE = "La generazione può richiedere circa un minuto. Il risultato compare qui sotto al termine."
 SPINNER_TEXT = "Generazione dei dati di test in corso. Può richiedere circa un minuto."
@@ -147,6 +153,10 @@ MEMORY_SAVE_KEY = "cjhelper.memory_save"   # st.session_state: memory text the b
 MEMORY_FORGET_KEY = "cjhelper.memory_forget"   # st.session_state: True when the browser is to drop its memory
 MEMORY_FILE_KEY = "cjhelper.memory_file"   # the uploader of a memory file
 MEMORY_STORE_KEY = "cjhelper.memory_store"   # the browser storage component
+MEMORY_BROWSER_KEY = "cjhelper.memory_browser"   # the last text read from the browser's storage
+MEMORY_FILE_SEEN_KEY = "cjhelper.memory_file_seen"   # file id of the memory file already read
+SEED_KEY = "cjhelper.seed"             # st.session_state: (file digest, form values, note) restored from the memory
+GROUP_KEY_PREFIX = "cjhelper.group."   # one checkbox per test group
 UPLOAD_KEY = "cjhelper.upload"         # the file uploader
 SOURCE_KEY = "cjhelper.source"         # spec v2: Marketing Cloud or an export
 PICK_KEY = "cjhelper.pick"             # spec v2: the journey picked in the list
@@ -290,6 +300,7 @@ class DetectionSummary:
     entry_kind: str = ENTRY_AUTOMATION     # EntryEvent.kind: with Run Once, one active scenario is not offered
     exits: list[str] = field(default_factory=list)   # the exit criteria, one line each (step 3, "Exit criteria")
     from_api: bool = False                 # spec v2: the structure was read from the APIs, not from an export
+    journey_key: str = ""                  # the journey's key: a memory is restored for the same key
 
 
 def activity_counts(journey: Journey) -> list[tuple[str, int]]:
@@ -375,6 +386,7 @@ def summarize_detection(package: Package, table_model: TableModel) -> DetectionS
         entry_kind=outputs.entry_kind(package),
         exits=exit_lines(package),
         from_api=(package.source or {}).get("type") == "api",
+        journey_key=package.journey.key or "",
     )
 
 
@@ -654,6 +666,57 @@ def download_lines(result: GenerationResult) -> list[str]:
     return lines
 
 
+TESTBOOK_PREVIEW_COLUMNS = ("ID", "Test name", "Contatti", "Note")
+
+
+def testbook_preview(result: GenerationResult) -> tuple[int, list[list[str]]]:
+    """Spec, "Preview of the testbook": how many tests testbook.xlsx holds (one per case) and, for each, its ID,
+    test name, number of contacts and note, as the testbook writes them. (0, []) without a testbook."""
+    if outputs.TESTBOOK_FILE not in result.files:
+        return 0, []
+    try:
+        rows = outputs.build_testbook_rows(result)
+        cases = [case for scenario in outputs._ordered_scenarios(result) for case in scenario.cases]
+    except Exception:   # the preview never stops the page: the testbook itself is in the zip
+        LOG.exception("The testbook preview could not be built")
+        return len(result.coverage.cases), []
+    preview = [[str(row[0]), str(row[2]), str(case.contact_count), _one_line(row[8] or "")]
+               for row, case in zip(rows, cases)]
+    return len(rows), preview
+
+
+GROUP_KIND_LABELS = {GROUP_CHANNEL: "Per canale", GROUP_OUTCOME: "Per esito (ultima attività del percorso)"}
+
+
+def remaining_after(result: GenerationResult, excluded: Iterable[str]) -> tuple[int, int, int]:
+    """Cases and contacts of the full cover that a choice of excluded groups leaves, and all its cases."""
+    excluded = set(excluded)
+    sets = list(getattr(result.coverage, "group_sets", None) or [])
+    kept = [(ids, contacts) for ids, contacts in sets if not excluded.intersection(ids)]
+    return len(kept), sum(contacts for _, contacts in kept), len(sets)
+
+
+def finish_summary(result: GenerationResult) -> str:
+    return f"dati pronti · run {result.settings.run_id}" if result.settings.run_id else "dati pronti"
+
+
+def finish_steps(result: GenerationResult) -> list[str]:
+    """Spec, "Final step": what to do once the page has done its part."""
+    steps = [f"Scarica lo zip con il pulsante Scarica lo zip nello step 4, se non l'hai già fatto.",
+             f"Apri {outputs.REPORT_FILE}: la sezione Come eseguire i test indica quali CSV importare, in che "
+             "ordine e cosa fare prima dell'import."]
+    count = len(result.coverage.cases)
+    if outputs.TESTBOOK_FILE in result.files:
+        steps.append(f"Esegui i test con {outputs.TESTBOOK_FILE} ({_count(count, 'test', 'test')}): segui i "
+                     "passi di ogni riga, raccogli le evidenze e aggiorna la colonna Status.")
+    if any(case.manual_actions for case in result.coverage.cases):
+        steps.append("Per i casi con un'azione manuale apri o clicca l'email nell'inbox reale entro la scadenza "
+                     "indicata nel testbook.")
+    steps.append(f"Per un nuovo tentativo genera di nuovo con un nuovo run identifier, per esempio "
+                 f"{memory.next_run_id(result.settings.run_id)}: le chiavi già importate non vanno riusate.")
+    return steps
+
+
 def zip_file_name(journey_name: str) -> str:
     """``<journey name>_test_data.zip``; characters a file name cannot hold become ``_``."""
     safe = _FILE_NAME_UNSAFE.sub("_", journey_name).strip(" .")
@@ -747,9 +810,11 @@ def main() -> None:
         else:
             st.file_uploader(UPLOAD_LABEL, key=UPLOAD_KEY)
             st.caption(_md(UPLOAD_NOTE))
+        _memory_panel()
     final = render(data)
     if final != phase:
         stepper.html(_stepper_html(final, first))
+    _browser_memory()   # last: its first answer reruns the page, which must not happen before the widgets exist
 
 
 def journey_label(choice: Mapping[str, Any]) -> str:
@@ -903,17 +968,24 @@ def render(data: Optional[bytes]) -> str:
         _show_detection(summary)
     pending = st.session_state.get(PENDING_KEY)
     running = pending is not None and pending[0] == digest
+    _seed_from_memory(digest, summary)
     with _card(3, "settings", STEP_SETTINGS, _settings_summary(phase), expanded=review,
                state="now" if review else "done"):
-        settings, submitted = _settings_form(summary, running)
-    if submitted:
+        settings, submitted = _settings_form(summary, running, _seed(digest))
+    settings = replace(settings, excluded_groups=_excluded(digest))
+    format_error = date_format_error(settings.date_format)
+    if submitted and format_error:
+        st.error(_md(format_error))
+    elif submitted:
+        _seal_seed(digest)
         st.session_state.pop(RESULT_KEY, None)
         st.session_state[PENDING_KEY] = (digest, settings)
         st.rerun()
     stored = st.session_state.get(RESULT_KEY)
     shown = stored if stored is not None and stored.digest == digest and stored.settings == settings else None
+    done = phase == PHASE_DONE and shown is not None and shown.result is not None
     with _card(4, "generate", STEP_GENERATE, _generate_summary(phase, shown), expanded=not review,
-               state="todo" if review else "now"):
+               state="todo" if review else ("done" if done else "now")):
         slot = st.empty()   # the waiting note, then the spinner in its place: no faded note during a generation
         if running:
             st.session_state.pop(PENDING_KEY, None)
@@ -924,11 +996,15 @@ def render(data: Optional[bytes]) -> str:
         elif shown.result is None:
             _show_failure(shown.error, shown.details)
         else:
-            render_result(shown.result, shown.zip_bytes)
+            render_result(shown.result, shown.zip_bytes,
+                          before_download=lambda: _groups_picker(shown.result, digest, settings, running))
+    if done:
+        with _card(5, "finish", STEP_FINISH, _md(finish_summary(shown.result)), expanded=True, state="now"):
+            _show_finish(shown.result)
     return phase
 
 
-def render_result(result: GenerationResult, zip_bytes: bytes) -> None:
+def render_result(result: GenerationResult, zip_bytes: bytes, before_download=None) -> None:
     """Step 4 after a generation, in the order a tester needs it: the warning on unsupported elements when they
     leave branches not covered, the trust checks' result, the counts,
     what to do before importing beside the trust checks one by one, a preview of each CSV, the download,
@@ -974,6 +1050,17 @@ def render_result(result: GenerationResult, zip_bytes: bytes) -> None:
                 st.dataframe(_frame(header, rows), hide_index=True)
                 shown = f"Prime {len(rows)} di {total} righe" if total > len(rows) else _count(total, "riga", "righe")
                 st.caption(f"{shown} · {_count(len(header), 'colonna', 'colonne')}. Il file completo è nello zip.")
+
+    count, rows = testbook_preview(result)
+    if count:   # spec, "Preview of the testbook"
+        _label("Anteprima del testbook")
+        st.markdown(_md(f"{outputs.TESTBOOK_FILE} contiene {_count(count, 'test', 'test')}, uno per caso."))
+        if rows:
+            with st.container(key="testbook"):
+                st.dataframe(_frame(list(TESTBOOK_PREVIEW_COLUMNS), rows), hide_index=True)
+
+    if before_download is not None:
+        before_download()
 
     file_name = zip_file_name(result.package.journey.name)
     with st.container(horizontal=True, vertical_alignment="center", gap="medium"):
@@ -1025,6 +1112,10 @@ def _forget() -> None:
     st.session_state.pop(DETECTION_KEY, None)
     st.session_state.pop(RESULT_KEY, None)
     st.session_state.pop(PENDING_KEY, None)
+    st.session_state.pop(EXCLUDED_KEY, None)
+    st.session_state.pop(SEED_KEY, None)
+    for key in [key for key in st.session_state if str(key).startswith(GROUP_KEY_PREFIX)]:
+        del st.session_state[key]
 
 
 @contextmanager
@@ -1100,16 +1191,21 @@ def _show_detection(summary: DetectionSummary) -> None:
         st.caption(f"Nessun warning {_where(summary)}.")
 
 
-def _settings_form(summary: DetectionSummary, running: bool) -> tuple[Settings, bool]:
+def _settings_form(summary: DetectionSummary, running: bool,
+                   seed: Optional[tuple[dict[str, Any], str]] = None) -> tuple[Settings, bool]:
     """Step 3 in a form whose submit button is Generate, so the settings apply together.
 
     The real inbox and the run identifier come first; the other settings wait in a closed expander.
     The Generate button is disabled while a generation runs (``running``).
     """
     defaults = default_form_values(summary.activation_field, summary.entry_kind)
+    if seed is not None:   # spec, "Memory between visits": the settings of the same journey, restored
+        defaults.update(seed[0])
     run_once = summary.entry_kind == ENTRY_RUN_ONCE
     values: dict[str, Any] = {}
     with st.form("settings", border=False):
+        if seed is not None:
+            st.caption(_md(seed[1]))
         left, right = st.columns(2, gap="large")
         with left:
             values["real_inbox"] = _text("real_inbox", defaults, placeholder="nome@dominio")
@@ -1226,6 +1322,7 @@ def _generate(data: bytes, digest: str, settings: Settings) -> None:
             result = pipeline.generate(data, settings)
             zip_bytes = outputs.build_zip(result.files)
         stored = StoredRun(digest, settings, result=result, zip_bytes=zip_bytes)
+        _remember(result)
     except Exception as error:   # one plain sentence on the page, the details in a closed expander
         LOG.exception("The generation failed")
         stored = StoredRun(digest, settings, error=UNEXPECTED_GENERATION, details=technical_details(error))
@@ -1237,6 +1334,225 @@ def _show_failure(message: str, details: str) -> None:
     st.error(_md(message))
     with st.expander(TECHNICAL_DETAILS):
         st.code(details, language=None)
+
+
+# ---------------------------------------------------------------------------
+# Test groups, final step and memory (spec, "Page changes, test groups and memory", 9 December 2026)
+# ---------------------------------------------------------------------------
+
+def _excluded(digest: str) -> tuple[str, ...]:
+    """The groups to exclude from the next generation of this file."""
+    kept = st.session_state.get(EXCLUDED_KEY)
+    return tuple(kept[1]) if kept is not None and kept[0] == digest else ()
+
+
+def _groups_picker(result: GenerationResult, digest: str, settings: Settings, running: bool) -> None:
+    """Spec, "Test groups": one checkbox per group, all selected; deselecting and generating again removes their
+    cases. The count of what a choice leaves is shown before generating."""
+    groups: list[CaseGroup] = list(getattr(result.coverage, "groups", None) or [])
+    if not groups:
+        return
+    _label("Gruppi di test")
+    st.caption("Deseleziona i gruppi da non testare e genera di nuovo: i loro casi escono da CSV e testbook, e i "
+               "branch coperti solo da loro risultano non coperti nel report. I gruppi sono calcolati dal percorso "
+               "atteso di ogni caso, con regole fisse.")
+    unchecked: list[str] = []
+    columns = st.columns(2, gap="large")
+    for column, kind in zip(columns, (GROUP_CHANNEL, GROUP_OUTCOME)):
+        with column:
+            st.markdown(f"**{_md(GROUP_KIND_LABELS[kind])}**")
+            for group in [g for g in groups if g.kind == kind]:
+                label = (f"{group.label} · {_count(group.case_count, 'caso', 'casi')}, "
+                         f"{_count(group.contact_count, 'contatto', 'contatti')}")
+                checked = st.checkbox(_md(label), value=group.id not in result.settings.excluded_groups,
+                                      key=GROUP_KEY_PREFIX + group.id)
+                if not checked:
+                    unchecked.append(group.id)
+    cases, contacts, total = remaining_after(result, unchecked)
+    changed = set(unchecked) != set(result.settings.excluded_groups)
+    with st.container(horizontal=True, vertical_alignment="center", gap="medium"):
+        clicked = st.button("Genera di nuovo con i gruppi scelti", disabled=running or not changed or cases == 0,
+                            key="cjhelper.regenerate")
+        if cases == 0:
+            st.caption("Con questa scelta non resta nessun caso: lascia selezionato almeno un gruppo per canale.")
+        else:
+            st.caption(_md(f"Con questa scelta restano {cases} casi su {total}, "
+                           f"{_count(contacts, 'contatto', 'contatti')}."))
+    if clicked:
+        _seal_seed(digest)
+        st.session_state[EXCLUDED_KEY] = (digest, tuple(unchecked))
+        st.session_state.pop(RESULT_KEY, None)
+        st.session_state[PENDING_KEY] = (digest, replace(settings, excluded_groups=tuple(unchecked)))
+        st.rerun()
+
+
+def _show_finish(result: GenerationResult) -> None:
+    """Spec, "Final step": the work in the page is finished, and what comes next."""
+    st.markdown(f'<div class="cj-banner"><span class="cj-chip">Fatto</span><span>'
+                f'{_html("Il lavoro nella pagina è finito: i dati di test sono pronti da importare.")}</span></div>',
+                unsafe_allow_html=True)
+    _label("Come proseguire")
+    st.markdown("\n".join(f"{n}. {_md(_one_line(step))}" for n, step in enumerate(finish_steps(result), 1)))
+    saved = st.session_state.get(MEMORY_KEY)
+    _label("Memoria")
+    st.caption("Le impostazioni e i gruppi esclusi sono salvati in questo browser: quando torni e carichi lo stesso "
+               "journey vengono ripristinati. Per usarli su un altro computer scarica il file di memoria e caricalo "
+               "nello step 1.")
+    if saved:
+        st.download_button("Scarica la memoria (JSON)", data=memory.dumps(saved).encode("utf-8"),
+                           file_name=memory.file_name(saved), mime="application/json", key="cjhelper.memory_download")
+
+
+def _remember(result: GenerationResult) -> None:
+    """After a generation: the memory to keep in the browser and to offer as a file."""
+    source = "api" if (getattr(result.package, "source", None) or {}).get("type") == "api" else "export"
+    stats = result.coverage.stats
+    last_run = {"run_id": result.settings.run_id, "generated_at": result.generation_time.strftime("%Y-%m-%dT%H:%M"),
+                "scenarios": stats.get("scenarios", 0), "cases": stats.get("cases", 0),
+                "contacts": stats.get("contacts", 0), "checks_passed": all(c.passed for c in result.checks)}
+    if not getattr(result.package.journey, "key", ""):
+        return   # without a journey key a memory could not be matched again
+    saved = memory.build(result.package.journey.name, getattr(result.package.journey, "key", "") or "", source,
+                         result.settings, last_run, datetime.now())
+    st.session_state[MEMORY_KEY] = saved
+    st.session_state[MEMORY_SAVE_KEY] = memory.dumps(saved)
+
+
+def _seed(digest: str) -> Optional[tuple[dict[str, Any], str]]:
+    seed = st.session_state.get(SEED_KEY)
+    return (seed[1], seed[2]) if seed is not None and seed[0] == digest and seed[1] is not None else None
+
+
+def _seal_seed(digest: str) -> None:
+    """A generation starts for this file: from now on the memory (which this generation will replace) no longer
+    restores anything for it, so the settings stay those the tester chose."""
+    if st.session_state.get(SEED_KEY, (None,))[0] != digest:
+        st.session_state[SEED_KEY] = (digest, None, None)
+
+
+def _seed_from_memory(digest: str, summary: DetectionSummary) -> None:
+    """Spec, "Memory between visits": once per file, before anything is generated for it, the memory saved for the
+    same journey gives the settings and the excluded groups, with the next run identifier."""
+    if st.session_state.get(SEED_KEY, (None,))[0] == digest:
+        return
+    stored = st.session_state.get(RESULT_KEY)
+    if stored is not None and stored.digest == digest:
+        return
+    saved = st.session_state.get(MEMORY_KEY)
+    if not memory.matches(saved, summary.journey_key):
+        return
+    defaults = default_form_values(summary.activation_field, summary.entry_kind)
+    values = memory.form_values(saved, defaults, summary.activation_choices)
+    if summary.entry_kind == ENTRY_RUN_ONCE:
+        values["one_active_scenario"], values["activation_field"] = False, None
+    previous = str((saved.get("last_run") or {}).get("run_id") or values.get("run_id") or "")
+    values["run_id"] = memory.next_run_id(previous) if previous else values["run_id"]
+    excluded = memory.excluded_groups(saved)
+    note = f"Impostazioni ripristinate dalla memoria del {memory.saved_at_text(saved)}."
+    if previous:
+        note += f" L'ultimo run identifier usato era {previous}: qui è proposto {values['run_id']}."
+    if excluded:
+        note += (" Sarà escluso 1 gruppo di test" if len(excluded) == 1
+                 else f" Saranno esclusi {len(excluded)} gruppi di test") + ", come nell'ultima generazione."
+    st.session_state[SEED_KEY] = (digest, values, note)
+    st.session_state[EXCLUDED_KEY] = (digest, excluded)
+    for key in [key for key in st.session_state if str(key).startswith(GROUP_KEY_PREFIX)]:
+        del st.session_state[key]
+
+
+_MEMORY_JS = """
+export default function(component) {
+  const { data, setStateValue } = component;
+  const KEY = "cjhelper.memory";
+  let value = "";
+  try {
+    if (data && data.forget) { window.localStorage.removeItem(KEY); }
+    if (data && data.save && window.localStorage.getItem(KEY) !== data.save) { window.localStorage.setItem(KEY, data.save); }
+    value = window.localStorage.getItem(KEY) || "";
+  } catch (error) { value = ""; }
+  if (!data || value !== data.known) { setStateValue("saved", value); }
+}
+"""
+
+
+@st.cache_resource(show_spinner=False)
+def _memory_component():
+    """The browser side of the memory: reads, writes or drops one entry of the page's local storage."""
+    return st.components.v2.component("cjhelper_memory", js=_MEMORY_JS)
+
+
+def _browser_memory() -> None:
+    """Spec, "Memory between visits": keep the memory in the browser's local storage. The text read is parsed into
+    MEMORY_KEY; a memory to save or to drop waits in the session state until the browser confirms it."""
+    save = st.session_state.get(MEMORY_SAVE_KEY) or ""
+    forget = bool(st.session_state.get(MEMORY_FORGET_KEY))
+    known = st.session_state.get(MEMORY_BROWSER_KEY)
+    try:
+        with st.container(key="memory-store"):
+            result = _memory_component()(key=MEMORY_STORE_KEY, data={"save": save, "forget": forget,
+                                                                   "known": known if known is not None else None},
+                                         on_saved_change=lambda: None)
+    except Exception:   # no browser storage (tests, old Streamlit): the memory file still works
+        LOG.debug("Browser memory not available", exc_info=True)
+        return
+    text = getattr(result, "saved", None)
+    if text is None:
+        return
+    st.session_state[MEMORY_BROWSER_KEY] = text
+    if forget and not text:
+        st.session_state.pop(MEMORY_FORGET_KEY, None)
+    if save and text == save:
+        st.session_state.pop(MEMORY_SAVE_KEY, None)
+    if text and text != known and not save and not forget:
+        try:
+            saved = memory.loads(text)
+        except memory.InvalidMemory:
+            LOG.info("The memory in the browser is not readable; it is ignored")
+            return
+        if saved != st.session_state.get(MEMORY_KEY):
+            st.session_state[MEMORY_KEY] = saved
+            st.rerun()   # step 1 shows it, and the settings of the same journey are restored
+
+
+def _memory_panel() -> None:
+    """Step 1: the saved memory in one line, how it is used, and the upload of a memory file."""
+    saved = st.session_state.get(MEMORY_KEY)
+    if saved:
+        journey = (saved.get("journey") or {}).get("name") or "journey senza nome"
+        run = saved.get("last_run") or {}
+        parts = [f"Memoria del {memory.saved_at_text(saved)}: {journey}"]
+        if run.get("run_id"):
+            parts.append(f"run {run['run_id']}")
+        if run.get("cases") is not None:
+            parts.append(_count(int(run.get("cases") or 0), "caso", "casi"))
+        excluded = memory.excluded_groups(saved)
+        if excluded:
+            parts.append(f"{_count(len(excluded), 'gruppo escluso', 'gruppi esclusi')}")
+        with st.container(horizontal=True, vertical_alignment="center", gap="medium", key="memory-line"):
+            st.markdown(_md(" · ".join(parts) + "."))
+            if st.button("Dimentica", key="cjhelper.memory_forget_button"):
+                st.session_state.pop(MEMORY_KEY, None)
+                st.session_state.pop(MEMORY_SAVE_KEY, None)
+                st.session_state[MEMORY_FORGET_KEY] = True
+                st.rerun()
+        st.caption("Carica lo stesso export, o scegli lo stesso journey, e le impostazioni vengono ripristinate.")
+    with st.expander("Carica un file di memoria"):
+        upload = st.file_uploader("File di memoria (JSON)", type=["json"], key=MEMORY_FILE_KEY,
+                                  label_visibility="collapsed")
+        st.caption("Il file che la pagina offre nell'ultimo step, per riprendere il lavoro su un altro browser o "
+                   "computer. Contiene solo impostazioni e gruppi esclusi, mai credenziali o dati.")
+        if upload is not None and st.session_state.get(MEMORY_FILE_SEEN_KEY) != upload.file_id:
+            st.session_state[MEMORY_FILE_SEEN_KEY] = upload.file_id
+            try:
+                saved = memory.loads(upload.getvalue())
+            except memory.InvalidMemory as error:
+                st.error(_md(f"{error} Scegli il file di memoria scaricato dalla pagina."))
+                return
+            st.session_state[MEMORY_KEY] = saved
+            st.session_state[MEMORY_SAVE_KEY] = memory.dumps(saved)
+            st.session_state.pop(SEED_KEY, None)   # restore again from this file
+            st.session_state.pop(RESULT_KEY, None)
+            st.rerun()
 
 
 # ---------------------------------------------------------------------------
@@ -1278,11 +1594,13 @@ def _stepper_html(phase: str, first: tuple[str, str] = STEPPER[0]) -> str:
     """The four steps in a row: done, now (the step the tester is on) or todo. ``first`` names step 1 (spec v2:
     the journey from Marketing Cloud or the export)."""
     if phase in (PHASE_EMPTY, PHASE_ERROR):
-        states = ["now", "todo", "todo", "todo"]
+        states = ["now", "todo", "todo", "todo", "todo"]
     elif phase == PHASE_REVIEW:
-        states = ["done", "done", "now", "todo"]
+        states = ["done", "done", "now", "todo", "todo"]
+    elif phase == PHASE_DONE:
+        states = ["done", "done", "done", "done", "now"]
     else:
-        states = ["done", "done", "done", "now"]
+        states = ["done", "done", "done", "now", "todo"]
     last = {PHASE_RUNNING: "In corso", PHASE_DONE: "Completato", PHASE_FAILED: "Non riuscita"}.get(phase, "Da avviare")
     cells = []
     for number, ((name, note), state) in enumerate(zip((first,) + STEPPER[1:], states), start=1):

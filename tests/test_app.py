@@ -103,9 +103,22 @@ def _html_bodies(at) -> str:
     return "\n".join(element.proto.body for element in at.get("html"))
 
 
+MEMORY_FILE_LABEL = "Carica un file di memoria"
+
+
+def _zip_buttons(at) -> list:
+    return [b for b in at.get("download_button") if b.label == app.DOWNLOAD_LABEL]
+
+
+def _uploads(at) -> list:
+    """The uploaders of the export (step 1 also holds the uploader of a memory file)."""
+    return [u for u in at.get("file_uploader") if u.key != app.MEMORY_FILE_KEY]
+
+
 def _step_content(at) -> list:
     """Everything a step after the upload would show."""
-    cards = [e for e in at.expander if not _plain(e.label).startswith(f"**{app.STEP_UPLOAD}**")]
+    cards = [e for e in at.expander if not _plain(e.label).startswith(f"**{app.STEP_UPLOAD}**")
+             and e.label != MEMORY_FILE_LABEL]
     return (list(at.header) + list(at.subheader) + list(at.get("dataframe")) + list(at.table)
             + list(at.button) + list(at.checkbox) + list(at.number_input) + list(at.text_input)
             + list(at.selectbox) + cards + list(at.get("download_button")))
@@ -136,9 +149,11 @@ def test_page_without_file_shows_the_upload_step_and_no_error():
     assert '<div class="now"><span class="cj-num">01</span><b>Carica</b>' in html         # the stepper
     assert _cards(at) == [f"**{app.STEP_UPLOAD}** il file JSON che Package Manager esporta per il journey"]
     assert _card(at, app.STEP_UPLOAD).proto.expanded is True
-    uploaders = at.get("file_uploader")
+    uploaders = _uploads(at)
     assert len(uploaders) == 1 and uploaders[0].label == app.UPLOAD_LABEL
-    assert _captions(at) == [app.UPLOAD_NOTE]          # visible, says where the file comes from
+    # Spec, "Memory between visits": a memory file can be loaded in step 1.
+    assert [u.label for u in at.get("file_uploader") if u.key == app.MEMORY_FILE_KEY] == ["File di memoria (JSON)"]
+    assert _captions(at)[0] == app.UPLOAD_NOTE         # visible, says where the file comes from
     (source,) = at.radio                               # both versions are offered, without the APIs by default here
     assert list(source.options) == [app.SOURCE_FILE, app.SOURCE_API] and source.value == app.SOURCE_FILE
     assert not at.error
@@ -155,9 +170,9 @@ def test_without_credentials_the_api_choice_asks_for_them(monkeypatch):
     fields = {t.label: t for t in at.text_input}
     assert sorted(fields) == sorted(label for _, label, _, _ in app.CREDENTIAL_FIELDS)
     assert fields["Client secret"].proto.type == fields["Client secret"].proto.PASSWORD   # never shown
-    assert not at.selectbox and not at.get("file_uploader")
+    assert not at.selectbox and not _uploads(at)
     at.radio[0].set_value(app.SOURCE_FILE).run(timeout=TIMEOUT)      # back to version 1
-    assert [u.label for u in at.get("file_uploader")] == [app.UPLOAD_LABEL]
+    assert [u.label for u in _uploads(at)] == [app.UPLOAD_LABEL]
 
 
 def _type_credentials(at, values):
@@ -208,7 +223,7 @@ def test_missing_or_refused_credentials_give_one_sentence(monkeypatch):
 @pytest.mark.skipif(not CAN_UPLOAD, reason="this Streamlit's AppTest cannot drive st.file_uploader")
 def test_the_uploader_takes_any_file_and_the_page_answers_with_one_sentence():
     at = AppTest.from_file(str(APP_FILE)).run(timeout=TIMEOUT)
-    uploader = at.get("file_uploader")[0]
+    uploader = _uploads(at)[0]
     assert uploader.allowed_type == []                  # no file-type filter: the page's own message answers
     uploader.set_value(("export.txt", b"just some notes", "text/plain")).run(timeout=TIMEOUT)
     assert not at.exception
@@ -479,18 +494,22 @@ def test_settings_start_at_the_spec_defaults_with_inbox_and_run_identifier_first
     assert [w.label for w in at.text_input][:2] == [labels["real_inbox"], labels["run_id"]]
     more = _expander(at, app.MORE_SETTINGS)
     assert more.proto.expanded is False
-    numbers = {name: _widget(at.number_input, labels[name]).value for name in app.NUMBER_SETTINGS}
-    assert numbers == {"contacts_per_case": 3, "contacts_per_random_case": 50, "window_start_days": -1,
-                       "window_end_days": 7, "wait_offset_hours": 0, "wait_offset_before_engagement_hours": 24,
-                       "min_validity_days": 1}
-    assert {w.label for w in more.number_input} == {labels[name] for name in app.NUMBER_SETTINGS}
+    spinners = [name for name in app.NUMBER_SETTINGS if name not in ("window_start_days", "window_end_days")]
+    numbers = {name: _widget(at.number_input, labels[name]).value for name in spinners}
+    assert numbers == {"contacts_per_case": 3, "contacts_per_random_case": 50, "wait_offset_hours": 0,
+                       "wait_offset_before_engagement_hours": 24, "min_validity_days": 1}
+    assert {w.label for w in more.number_input} == {labels[name] for name in spinners}
+    # Spec, "Settings on the page": the validity window is one range slider, the date format a picklist.
+    window = _widget(at.slider, app.WINDOW_LABEL)
+    assert window.value == (-1, 7) and (window.min, window.max) == app.WINDOW_RANGE
+    date_format = _widget(at.selectbox, labels["date_format"])
+    assert date_format.value == "%Y-%m-%d %H:%M" and list(date_format.options)[0].startswith("YYYY-MM-DD HH:MM · ")
     texts = {name: _widget(at.text_input, labels[name]).value
-             for name in ("real_inbox", "real_phone", "fake_phone", "date_format", "run_id")}
-    assert texts == {"real_inbox": "", "real_phone": "", "fake_phone": "333333333333",
-                     "date_format": "%Y-%m-%d %H:%M", "run_id": "R01"}
+             for name in ("real_inbox", "real_phone", "fake_phone", "run_id")}
+    assert texts == {"real_inbox": "", "real_phone": "", "fake_phone": "333333333333", "run_id": "R01"}
     captions = _captions(at)
     for note in (app.SETTING_NOTES["real_inbox"], app.SETTING_NOTES["run_id"], app.SETTING_NOTES["real_phone"],
-                 "1 giorno prima della generazione.", "7 giorni dopo la generazione.", app.GENERATE_NOTE):
+                 "Da 1 giorno prima della generazione a 7 giorni dopo la generazione.", app.GENERATE_NOTE):
         assert note in captions
     assert any(c.startswith("Di default le date sono scritte come YYYY-MM-DD HH:MM, per esempio ") for c in captions)
     one_active = _widget(at.checkbox, labels["one_active_scenario"])
@@ -529,7 +548,8 @@ def _stub_result(checks=None, files=None, journey_name="CJ demo", real_inbox="",
     cases = [SimpleNamespace(manual_actions=[SimpleNamespace(kind="open")]), SimpleNamespace(manual_actions=[])]
     event = SimpleNamespace(kind=entry_kind, event_type="CloudPagesSmartCaptureSubmissionEvent")
     return SimpleNamespace(
-        package=SimpleNamespace(journey=SimpleNamespace(name=journey_name, activities={"SPLIT-1": 1, "SPLIT-2": 2}),
+        package=SimpleNamespace(journey=SimpleNamespace(name=journey_name, key="cj-demo-key",
+                                                        activities={"SPLIT-1": 1, "SPLIT-2": 2}),
                                 entry_event=event, unsupported_activities=[]),
         table_model=SimpleNamespace(entry_table="DE_Entry"),
         coverage=SimpleNamespace(stats={"scenarios": 2, "cases": 3, "contacts": 9, "covered": 4,
@@ -600,7 +620,7 @@ def test_result_step_shows_summary_import_previews_download_checks_and_warnings(
               CheckResult("Values respect the schema", False, [f"problem {n}" for n in range(1, 24)])]
     at = AppTest.from_function(_result_page, args=(_stub_result(checks), b"zip bytes")).run(timeout=TIMEOUT)
     assert not at.exception and not at.error and not at.subheader
-    assert _labels(at) == ["Prima di importare", "Trust check", "Anteprima dei CSV"]
+    assert _labels(at) == ["Prima di importare", "Trust check", "Anteprima dei CSV", "Anteprima del testbook"]
     text = _markdown(at)
     assert ('<div class="cj-banner failed"><span class="cj-chip">1 di 2</span><span>1 trust check non superato: '
             'leggi i dettagli qui sotto prima di importare.</span></div>') in text
@@ -686,10 +706,14 @@ def test_generate_runs_once_and_the_download_does_not_generate_again(pilot_bytes
     with zipfile.ZipFile(io.BytesIO(stored.zip_bytes)) as archive:
         assert archive.namelist() == list(stored.result.files)
 
-    at.get("download_button")[0].click().run(timeout=TIMEOUT)
+    _zip_buttons(at)[0].click().run(timeout=TIMEOUT)
     assert not at.exception
     assert len(calls) == 1                     # the download reran the page, not the generation
-    assert at.session_state[app.RESULT_KEY] is stored and len(at.get("download_button")) == 1
+    assert at.session_state[app.RESULT_KEY] is stored and len(_zip_buttons(at)) == 1
+    # Spec, "Final step" and "Memory between visits": step 5 says what comes next and offers the memory.
+    finish = _card(at, app.STEP_FINISH)
+    assert finish.proto.expanded is True
+    assert [b.label for b in at.get("download_button")] == [app.DOWNLOAD_LABEL, "Scarica la memoria (JSON)"]
 
 
 @needs_pilot
@@ -797,11 +821,19 @@ def test_generate_on_pilot_then_download_without_generating_again(pilot_bytes, m
     assert "CJ_SkYDE_NCRM_Demo_final_test_data.zip contiene 7 file:" in text
     assert "UPDATECONTACTDATAV2" not in text and "MULTICRITERIADECISIONV2" not in text
 
-    at.get("download_button")[0].click().run(timeout=TIMEOUT)
+    # Spec, "Preview of the testbook": how many tests, one per case, before the download.
+    assert f"testbook.xlsx contiene {len(result.coverage.cases)} test, uno per caso." in text
+    assert len(at.dataframe) == len(tabs) + 1
+    # Spec, "Test groups": one checkbox per group, all selected; regenerating needs a change.
+    groups = [c for c in at.checkbox if c.key and c.key.startswith(app.GROUP_KEY_PREFIX)]
+    assert len(groups) == len(result.coverage.groups) and all(c.value for c in groups)
+    assert _widget(at.button, "Genera di nuovo con i gruppi scelti").disabled
+
+    _zip_buttons(at)[0].click().run(timeout=TIMEOUT)
     assert not at.exception
     assert len(calls) == 1                     # the download reran the page, not the generation
     assert at.session_state[app.RESULT_KEY] is stored
-    assert len(at.get("download_button")) == 1
+    assert len(_zip_buttons(at)) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -851,7 +883,7 @@ def test_with_credentials_step_one_lists_the_journeys(marketing_cloud):
         f"{PILOT_JOURNEY} · versione 6 · Draft · modificato 2026-02-10 10:26"]
     assert at.radio[0].value == app.SOURCE_API
     assert any(app.API_NOTE in caption for caption in _captions(at))
-    assert not at.get("file_uploader")
+    assert not _uploads(at)
     assert marketing_cloud == []                        # nothing is read before a journey is picked
 
 
@@ -881,7 +913,7 @@ def test_the_export_upload_stays_available(marketing_cloud):
     at = AppTest.from_file(str(APP_FILE)).run(timeout=TIMEOUT)
     at.radio[0].set_value(app.SOURCE_FILE).run(timeout=TIMEOUT)
     assert not at.exception
-    assert [u.label for u in at.get("file_uploader")] == [app.UPLOAD_LABEL]
+    assert [u.label for u in _uploads(at)] == [app.UPLOAD_LABEL]
     assert not at.selectbox
 
 
@@ -895,3 +927,133 @@ def test_app_css_has_no_less_than_sign_and_adapts_to_narrow_screens():
     css = (ROOT / "cjhelper" / "app.css").read_text(encoding="utf-8")
     assert "<" not in css  # the HTML sanitizer would drop the whole stylesheet
     assert "@media (max-width: 640px)" in css
+
+
+# ---------------------------------------------------------------------------
+# Page changes, test groups and memory (spec, 9 December 2026)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("typed, code", [
+    ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M"),
+    ("DD/MM/YYYY HH:MM", "%d/%m/%Y %H:%M"),
+    ("YYYY-MM-DD", "%Y-%m-%d"),
+    ("MM/DD/YYYY hh:mm:ss", "%m/%d/%Y %H:%M:%S"),
+    ("  DD.MM.YY  ", "%d.%m.%y"),
+])
+def test_a_typed_date_format_becomes_a_python_format(typed, code):
+    assert app.date_format_code(typed) == code
+
+
+def test_date_formats_that_cannot_write_a_date_are_refused():
+    assert app.date_format_error("%Y-%m-%d %H:%M") is None
+    assert app.date_format_error("%d/%m/%y") is None
+    assert "non scrive anno, mese e giorno" in app.date_format_error("%H:%M")
+    assert app.date_format_error("") == "Scegli o scrivi un formato delle date."
+    assert app.settings_from_form({**app.default_form_values(None), "date_format": "DD/MM/YYYY"}).date_format == "%d/%m/%Y"
+    label = app.date_format_label("%d/%m/%Y %H:%M", datetime(2026, 12, 9, 10, 5))
+    assert label == "DD/MM/YYYY HH:MM · 09/12/2026 10:05"
+
+
+def test_the_validity_window_in_words():
+    assert app.window_text(-1, 7) == "Da 1 giorno prima della generazione a 7 giorni dopo la generazione."
+    assert app.window_text(0, 1) == "Dall'ora di generazione a 1 giorno dopo la generazione."
+    assert app.window_text(-3, 0) == "Da 3 giorni prima della generazione all'ora di generazione."
+
+
+def test_what_a_choice_of_groups_leaves():
+    result = SimpleNamespace(coverage=SimpleNamespace(group_sets=[
+        (("channel:email", "outcome:A"), 3), (("channel:none", "outcome:B"), 3), (("channel:email", "outcome:B"), 50)]))
+    assert app.remaining_after(result, []) == (3, 56, 3)
+    assert app.remaining_after(result, ["outcome:B"]) == (1, 3, 3)
+    assert app.remaining_after(result, ["channel:email", "channel:none"]) == (0, 0, 3)
+
+
+def test_finish_steps_say_what_comes_next():
+    steps = app.finish_steps(_stub_result())
+    assert steps[0].startswith("Scarica lo zip")
+    assert "report.md" in steps[1] and "testbook.xlsx (2 test)" in steps[2]
+    assert any("inbox reale entro la scadenza" in step for step in steps)      # a case needs an open
+    assert steps[-1].endswith("per esempio R02: le chiavi già importate non vanno riusate.")
+
+
+@needs_pilot
+def test_the_memory_of_the_same_journey_restores_the_settings(pilot_bytes):
+    from cjhelper import memory
+    saved = memory.build(PILOT_JOURNEY, "a1b5bbd6-0000", "export",
+                         Settings(real_inbox="me@example.com", contacts_per_case=2, window_start_days=-2,
+                                  window_end_days=5, date_format="%d/%m/%Y %H:%M", run_id="R04",
+                                  excluded_groups=("channel:none",)),
+                         {"run_id": "R04", "cases": 20}, datetime(2026, 12, 8, 17, 30))
+    key = app.load_summary(pilot_bytes).journey_key
+    assert key
+    saved["journey"]["key"] = key
+    at = AppTest.from_function(_render_page, args=(pilot_bytes,))
+    at.session_state[app.MEMORY_KEY] = saved
+    at.run(timeout=TIMEOUT)
+    assert not at.exception
+    labels = app.SETTING_LABELS
+    assert _widget(at.text_input, labels["real_inbox"]).value == "me@example.com"
+    assert _widget(at.text_input, labels["run_id"]).value == "R05"        # the next run identifier
+    assert _widget(at.number_input, labels["contacts_per_case"]).value == 2
+    assert _widget(at.slider, app.WINDOW_LABEL).value == (-2, 5)
+    assert _widget(at.selectbox, labels["date_format"]).value == "%d/%m/%Y %H:%M"
+    assert any(c.startswith("Impostazioni ripristinate dalla memoria del 8/12/2026 alle 17:30. L'ultimo run "
+                            "identifier usato era R04: qui è proposto R05.") for c in _captions(at))
+    digest = hashlib.sha256(pilot_bytes).hexdigest()
+    assert at.session_state[app.EXCLUDED_KEY] == (digest, ("channel:none",))
+
+
+@needs_pilot
+def test_a_memory_of_another_journey_changes_nothing(pilot_bytes):
+    from cjhelper import memory
+    saved = memory.build("Altro", "other-key", "export", Settings(run_id="R09"), {"run_id": "R09"},
+                         datetime(2026, 12, 8, 17, 30))
+    at = AppTest.from_function(_render_page, args=(pilot_bytes,))
+    at.session_state[app.MEMORY_KEY] = saved
+    at.run(timeout=TIMEOUT)
+    assert _widget(at.text_input, app.SETTING_LABELS["run_id"]).value == "R01"
+    assert app.SEED_KEY not in at.session_state
+
+
+def test_step_one_shows_the_saved_memory():
+    from cjhelper import memory
+    saved = memory.build(PILOT_JOURNEY, "k", "export", Settings(run_id="R02", excluded_groups=("channel:sms",)),
+                         {"run_id": "R02", "cases": 31}, datetime(2026, 12, 8, 9, 5))
+    at = AppTest.from_file(str(APP_FILE))
+    at.session_state[app.MEMORY_KEY] = saved
+    at.run(timeout=TIMEOUT)
+    assert not at.exception
+    assert f"Memoria del 8/12/2026 alle 09:05: {PILOT_JOURNEY} · run R02 · 31 casi · 1 gruppo escluso." in _markdown(at)
+    _widget(at.button, "Dimentica").click().run(timeout=TIMEOUT)
+    assert app.MEMORY_KEY not in at.session_state and at.session_state[app.MEMORY_FORGET_KEY] is True
+
+
+@needs_pilot
+def test_generating_again_without_a_group_keeps_the_other_settings(pilot_bytes, monkeypatch):
+    from cjhelper.model import CaseGroup
+    calls = []
+
+    def stand_in_generate(data, settings):
+        calls.append(settings)
+        result = _stub_result(journey_name=PILOT_JOURNEY)
+        result.settings = settings
+        result.coverage.groups = [CaseGroup("channel:email", "channel", "Email", 2, 6),
+                                  CaseGroup("channel:none", "channel", "Nessun invio", 1, 3),
+                                  CaseGroup("outcome:Log", "outcome", "Log", 3, 9)]
+        result.coverage.group_sets = [(("channel:email", "outcome:Log"), 3)] * 2 + [(("channel:none", "outcome:Log"), 3)]
+        return result
+
+    monkeypatch.setattr(pipeline, "generate", stand_in_generate)
+    at = AppTest.from_function(_render_page, args=(pilot_bytes,)).run(timeout=TIMEOUT)
+    _widget(at.button, app.GENERATE_LABEL).click().run(timeout=TIMEOUT)
+    assert app.MEMORY_KEY in at.session_state            # the first generation saved a memory of this journey
+    regenerate = _widget(at.button, "Genera di nuovo con i gruppi scelti")
+    assert regenerate.disabled
+    next(c for c in at.checkbox if c.key == app.GROUP_KEY_PREFIX + "channel:none").uncheck().run(timeout=TIMEOUT)
+    assert "Con questa scelta restano 2 casi su 3, 6 contatti." in _captions(at)
+    _widget(at.button, "Genera di nuovo con i gruppi scelti").click().run(timeout=TIMEOUT)
+    assert not at.exception and len(calls) == 2
+    assert calls[1].excluded_groups == ("channel:none",) and calls[1].run_id == calls[0].run_id
+    # The result of the second generation is shown: the memory saved by the first one restores nothing over it.
+    assert len(_zip_buttons(at)) == 1 and _card(at, app.STEP_FINISH).proto.expanded is True
+    assert at.session_state[app.MEMORY_KEY]["excluded_groups"] == ["channel:none"]

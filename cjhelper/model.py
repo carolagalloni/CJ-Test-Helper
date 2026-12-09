@@ -763,6 +763,9 @@ class CoverageResult:
     # Spec, "Test groups": every group of the full cover, channels first, and the ids of the cases each case was
     # before the removal (removed cases are not in ``scenarios``).
     groups: list[CaseGroup] = field(default_factory=list)
+    # Every case of the full cover as (its group ids, its contacts), so that the page can count what a choice of
+    # groups would leave without generating again.
+    group_sets: list[tuple[tuple[str, ...], int]] = field(default_factory=list)
 
     @property
     def cases(self) -> list[Case]:
