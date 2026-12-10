@@ -1,4 +1,5 @@
-"""Write the generated files: one CSV per table, scenarios.csv, report.md, testbook.xlsx and the zip.
+"""Write the generated files: one CSV per table, report.md, testbook.xlsx and the zip (scenarios.csv is no longer in
+the zip since 10 December 2026, decided by the user: report.md lists the scenarios with the key of their rows).
 
 Spec, "Data generation rules", file format: "UTF-8, comma-separated, header row with the exact field
 names in schema order, True/False for Booleans, empty cell for null."
@@ -57,7 +58,6 @@ from openpyxl.styles import Alignment, Font, PatternFill
 
 from . import criteria
 from .datagen import (
-    SCENARIO_COLUMNS,
     UNDELIVERABLE_DOMAIN,
     activation_setting,
     boolean_text,
@@ -69,6 +69,7 @@ from .graph import is_split
 from .model import (
     ENTRY_AUTOMATION,
     GROUP_CHANNEL,
+    GROUP_FIELD,
     GROUP_OUTCOME,
     ENTRY_OTHER,
     ENTRY_RUN_ONCE,
@@ -170,14 +171,18 @@ def write_table_csv(data: TableData, table: Table) -> bytes:
     return _csv_bytes(header, ([_row_value(row, column) for column in header] for row in data.rows))
 
 
-def write_scenarios_csv(rows: list[dict[str, Value]]) -> bytes:
-    """scenarios.csv: one row per scenario; the columns are those of the rows, in first-seen order."""
-    header: list[str] = []
-    for row in rows:
-        header.extend(column for column in row if column not in header)
-    if not header:
-        header = list(SCENARIO_COLUMNS)
-    return _csv_bytes(header, ([row.get(column) for column in header] for row in rows))
+def row_key_columns(result) -> list[tuple[str, str]]:
+    """(column of the scenario rows, header in report.md) for each primary-key field of each scenario-level table:
+    "Riga in DE_NCRM_AD_HOC_CONFIG (CampaignName)"."""
+    out = []
+    for name in result.table_model.scenario_tables:
+        table = result.package.tables.get(name)
+        if table is None:
+            continue
+        for f in table.fields:
+            if f.is_primary_key:
+                out.append((f"{table.name}.{f.name}", f"Riga in {table.name} ({f.name})"))
+    return out
 
 
 def read_csv(data: bytes) -> tuple[list[str], list[dict[str, Value]]]:
@@ -2049,6 +2054,9 @@ def _how_to_run(result: GenerationResult, context: _TestbookContext) -> str:
     not_modelled = _not_modelled_text(result.package)
     if not_modelled:
         parts.append(not_modelled)
+    window = window_text(result)
+    if window:
+        parts.append(window)
     parts.extend(_contact_address_text(result))
     parts.extend(_sms_text(result))
     for case in result.coverage.cases:
@@ -2061,6 +2069,28 @@ def _how_to_run(result: GenerationResult, context: _TestbookContext) -> str:
                      f"L'intervallo accettato è da {case.random.expected_low} a {case.random.expected_high} contatti "
                      f"sul branch {_branch_label(journey, case.random.activity_key, smallest)}.")
     return "\n\n".join(parts)
+
+
+def window_text(result: GenerationResult) -> Optional[str]:
+    """10 December 2026: when the validity window applies. The entry query (or a query feeding it) keeps only the
+    rows whose date range holds the current time; with the direct import of the entry CSV that query does not run,
+    so the dates only matter when the contacts enter through the automation. None without a date-range filter."""
+    from .model import DateBoundFilter
+    bounds = [(f.column.table, f.column.column, f.bound) for q in getattr(result.table_model, "source_queries", None) or []
+              for f in q.filters if isinstance(f, DateBoundFilter)]
+    if not bounds:
+        return None
+    names = _join_words(dict.fromkeys(f"{table}.{column}" for table, column, _ in bounds))
+    text = (f"Le date di validità ({names}) contano solo se i contatti entrano tramite l'automation: la sua query "
+            "prende solo le righe in cui l'ora corrente è dentro l'intervallo. Con l'import diretto del CSV di "
+            "ingresso quella query non viene eseguita.")
+    if any(bound == "end" for _, _, bound in bounds):
+        end = result.generation_time + timedelta(days=result.settings.window_end_days)
+        text += f" Con l'automation, eseguila entro il {_date(end, result.settings)}."
+    if any(bound == "start" for _, _, bound in bounds) and result.settings.window_start_days > 0:
+        start = result.generation_time + timedelta(days=result.settings.window_start_days)
+        text += f" Non prima del {_date(start, result.settings)}."
+    return text
 
 
 def _entry_source_paragraphs(result: GenerationResult, context: _TestbookContext, entry_csv: str,
@@ -2142,17 +2172,23 @@ def _section_scenarios(result: GenerationResult) -> str:
     context = _testbook_context(result)
     one_table = None
     scenario_rows = []
+    # Spec, "Row key in the report" (10 December 2026): the key of each scenario's row in the scenario-level tables.
+    key_columns = row_key_columns(result)
+    by_key = {row.get("scenario_key"): row for row in result.data.scenarios_rows}
     for scenario in _ordered_scenarios(result):
         table, items = _values_parts(package, scenario.values, result.coverage.scenario_fields)
         one_table = one_table or table
         keys = [key for case in scenario.cases for key in case.contact_keys]
         active = not context.one_active or scenario is context.first_scenario
-        scenario_rows.append([scenario.key, scenario.run_order, "sì" if active else "no",
+        row_keys = [str((by_key.get(scenario.key) or {}).get(column) or "-") for column, _ in key_columns]
+        scenario_rows.append([scenario.key, *row_keys, scenario.run_order, "sì" if active else "no",
                               str(bool(scenario.has_manual_action)), str(bool(scenario.is_statistical)),
                               len(scenario.cases), len(keys),
                               f"da {keys[0] if keys else '-'} a {keys[-1] if keys else '-'}",
                               "; ".join(items) or "nessuno"])
-    list_intro = "Gli scenari in ordine di esecuzione, come in scenarios.csv."
+    tables = list(result.table_model.scenario_tables)
+    list_intro = ("Ogni scenario è una riga di " + _join_words(tables) + ", condivisa dai suoi contatti; la colonna "
+                  "Riga indica come trovarla nel CSV." if tables else "Gli scenari in ordine di esecuzione.")
     if one_table:
         list_intro += f" I valori sono campi di {one_table}."
     case_rows = []
@@ -2189,9 +2225,9 @@ def _section_scenarios(result: GenerationResult) -> str:
     return "\n\n".join([
         "## Scenari",
         _how_to_run(result, context),
-        "### Elenco degli scenari",
+        "### Scenari in ordine di esecuzione",
         list_intro,
-        _md_table(["Scenario", "Ordine di esecuzione", "Attivo all'inizio", "Azione manuale", "Statistico", "Casi",
+        _md_table(["Scenario", *[label for _, label in key_columns], "Ordine di esecuzione", "Attivo all'inizio", "Azione manuale", "Statistico", "Casi",
                    "Contatti", "Chiavi dei contatti", "Valori"], scenario_rows),
         "### Casi",
         cases_intro,
@@ -2843,7 +2879,7 @@ def excluded_groups_text(result: GenerationResult) -> str:
     return ", ".join(names)
 
 
-GROUP_KIND_NAMES = {GROUP_CHANNEL: "Canale", GROUP_OUTCOME: "Esito"}
+GROUP_KIND_NAMES = {GROUP_CHANNEL: "Canale", GROUP_OUTCOME: "Esito", GROUP_FIELD: "Campo"}
 
 
 def _section_settings(result: GenerationResult) -> str:

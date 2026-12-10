@@ -695,3 +695,44 @@ page, and on coming back the tester sees the journeys already generated in the s
 The sections of a step are set apart: each is a tinted panel with its own heading; the download is a large button
 in its own panel; the final step is highlighted in the secondary palette with large numbered steps; the testbook
 preview wraps long texts inside their cells.
+
+## Fewer files, clearer dates, groups by campaign field (10 December 2026)
+
+Decided by the user on 10 December 2026. Where these rules differ from an earlier section (the outputs table,
+"Row key in scenarios.csv", the acceptance criteria that name `scenarios.csv`, the date settings, "Test groups"),
+they win.
+
+### scenarios.csv out of the zip
+
+- The zip no longer holds `scenarios.csv`: it was not imported and repeated the scenario table of report.md.
+  The scenarios stay as they are (one row of the scenario-level table each); the page and the trust checks keep
+  using the scenario rows in memory.
+- The table of report.md, now titled "Scenari in ordine di esecuzione", has one column per primary-key field of
+  each scenario-level table, "Riga in <Table> (<Field>)", with the key of the scenario's row in that table's CSV.
+  This replaces the row-key column of `scenarios.csv`.
+- On the pilot every data CSV stays byte-identical.
+
+### Date settings
+
+- Step 3 shows only the date settings the journey uses, named after its fields: the validity window when the
+  entry query or a query feeding it filters a date range, as a range of calendar dates; when the waits by
+  attribute end, when the journey has one (the date in their field is test data: the journey names the field,
+  not the date); the time to open the email before an engagement split, when it also has an engagement split; the
+  margin for a late activation (minimum validity), only when a condition compares a date with "Today" or a wait by
+  attribute has an offset. The settings not shown keep their defaults.
+- The validity window only matters when the contacts enter through the automation: with the direct import of
+  the entry CSV the entry query does not run. The page says so with the date until which the automation lets the
+  contacts in, and report.md adds it to "Come eseguire i test". The activation deadline of report.md stays the
+  one of "Validity of the data".
+
+### Test groups by the value of a scenario field
+
+Besides channel and outcome, every case belongs to the groups "<Field> = <value>" of its scenario, one per
+scenario-level field read by the journey (generated keys excluded). The page asks for one field (offered when it
+has at least two values) and shows its values; deselecting one removes the scenarios with that value, with the
+rules of "Test groups". On the pilot, CHANNEL1 gives Email, SMS, DM, OB and OTHER.
+
+### History panel
+
+The journeys generated in the browser are listed in a panel of their own above the steps, open when no journey is
+loaded and closed, but present, when one is.

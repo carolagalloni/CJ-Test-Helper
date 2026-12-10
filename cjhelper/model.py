@@ -698,17 +698,20 @@ class Scenario:
 # Spec, "Test groups" (9 December 2026): the two kinds of group a case belongs to.
 GROUP_CHANNEL = "channel"
 GROUP_OUTCOME = "outcome"
+GROUP_FIELD = "field"            # 10 December 2026: the value of a scenario-level field, "CHANNEL1 = SMS"
 
 
 @dataclass(frozen=True)
 class CaseGroup:
     """A group of cases the tester can remove at once. Counts are over the full cover, before any removal."""
-    id: str                          # stable across runs of the same journey: "channel:email", "outcome:<name>"
-    kind: str                        # GROUP_CHANNEL or GROUP_OUTCOME
+    id: str                          # stable across runs of the same journey: "channel:email", "outcome:<name>",
+                                     # "field:<Table>.<Field>=<value>"
+    kind: str                        # GROUP_CHANNEL, GROUP_OUTCOME or GROUP_FIELD
     label: str                       # as the page shows it
     case_count: int
     contact_count: int
     excluded: bool = False
+    field: str = ""                  # GROUP_FIELD: "<Table>.<Field>"
 
 
 STATUS_COVERED = "covered"

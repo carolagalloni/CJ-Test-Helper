@@ -85,6 +85,8 @@ Il giallo `#E5D352` non si usa mai come colore del testo su bianco: il contrasto
 - Il download dello zip è il pulsante primario della vista: grande (56 px di altezza, testo 17 px), in un pannello bianco con bordo in tinta Crimson `#D9AAB7`.
 - Lo step finale "Come proseguire" usa la palette secondaria (teal `#335A66` su `#E8F0F3`), con i passi numerati in cerchi pieni: è l'unico step con questo colore, così si riconosce come la fine del percorso.
 - L'anteprima del testbook è una tabella HTML con il testo che va a capo dentro la cella e un'altezza massima con scorrimento.
+- L'elenco dei journey già generati è un pannello sopra gli step, aperto quando non è caricato nessun journey.
+- Nelle impostazioni delle date le etichette usano i nomi dei campi del journey (per esempio "Date di validità scritte in START_DATE e END_DATE di DE_NCRM_AD_HOC_CONFIG") e ogni campo ha sotto una frase che dice cosa succede se è sbagliato.
 - Una colonna centrale larga al massimo circa 1080 px. Niente sidebar.
 
 ## Testi

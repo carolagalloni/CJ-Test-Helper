@@ -13,7 +13,6 @@ from datetime import datetime, timedelta
 import pytest
 from openpyxl import load_workbook
 
-from cjhelper.datagen import SCENARIO_COLUMNS
 from cjhelper.model import (
     ENTRY_OTHER,
     ENTRY_RUN_ONCE,
@@ -51,7 +50,6 @@ from cjhelper.outputs import (
     build_testbook_rows,
     unsupported_warning,
     write_report,
-    write_scenarios_csv,
     write_table_csv,
     write_testbook,
 )
@@ -71,7 +69,6 @@ def build_result(checks=None, **settings) -> GenerationResult:
         settings=world.settings, files={}, generation_time=world.generation_time)
     for name, table_data in data.tables.items():
         result.files[table_file_name(name)] = write_table_csv(table_data, world.package.tables[name])
-    result.files[SCENARIOS_FILE] = write_scenarios_csv(data.scenarios_rows)
     result.files[REPORT_FILE] = write_report(result).encode("utf-8")
     result.files[TESTBOOK_FILE] = write_testbook(result)
     return result
@@ -140,17 +137,15 @@ def test_generated_csv_writes_booleans_and_nulls_as_the_spec_says():
     assert text.endswith("\n") and len(lines) == 4                 # header, 2 rows, final empty string
 
 
-def test_scenarios_csv():
+def test_no_scenarios_csv_and_the_report_gives_the_row_of_each_scenario():
+    """Spec, "scenarios.csv out of the zip" (10 December 2026): report.md lists the scenarios, each with the key of
+    its row in the scenario-level table's CSV."""
     result = build_result()
-    header, rows = read_csv(result.files[SCENARIOS_FILE])
-    assert header == SCENARIO_COLUMNS + [f"{CONFIG}.CampaignName", f"{CONFIG}.CHANNEL"]
-    assert [r["scenario_key"] for r in rows] == ["TST_R01_S01", "TST_R01_S02"]
-    assert [r["active_at_start"] for r in rows] == ["yes", "no"]
-    assert rows[1]["contact_count"] == "50"
-
-
-def test_scenarios_csv_without_scenarios_still_has_a_header():
-    assert write_scenarios_csv([]) == (",".join(SCENARIO_COLUMNS) + "\n").encode("utf-8")
+    assert SCENARIOS_FILE not in result.files
+    report = result.files[REPORT_FILE].decode("utf-8")
+    assert "### Scenari in ordine di esecuzione" in report and "scenarios.csv" not in report
+    assert f"| Scenario | Riga in {CONFIG} (CampaignName) | Ordine di esecuzione |" in report
+    assert "| TST_R01_S01 | TST_R01_S01 | 1 |" in report
 
 
 # ---------------------------------------------------------------------------
@@ -161,7 +156,7 @@ def test_zip_contains_every_file():
     result = build_result()
     archive = zipfile.ZipFile(io.BytesIO(build_zip(result.files)))
     assert archive.namelist() == list(result.files)
-    assert archive.namelist() == [f"{ENTRY}.csv", f"{MASTER}.csv", f"{CONFIG}.csv", SCENARIOS_FILE, REPORT_FILE,
+    assert archive.namelist() == [f"{ENTRY}.csv", f"{MASTER}.csv", f"{CONFIG}.csv", REPORT_FILE,
                                   TESTBOOK_FILE]
     for name, content in result.files.items():
         assert archive.read(name) == content
@@ -218,9 +213,14 @@ def test_report_lists_checks_branches_unsupported_warnings_and_settings():
 
 def test_report_describes_the_direct_import_only():
     report = write_report(build_result())
-    how = report[report.index("### Come eseguire i test"):report.index("### Elenco degli scenari")]
+    how = report[report.index("### Come eseguire i test"):report.index("### Scenari in ordine di esecuzione")]
     assert how.startswith("### Come eseguire i test\n\nImporta prima DE_Master.csv e DE_Config.csv, poi DE_Entry.csv,")
-    assert how.count("automation") == 3 and how.count("A_Entry") == 1    # one note on the entry source only
+    # One note on the entry source, and (10 December 2026) one on the validity window, which only matters when
+    # the contacts enter through the automation.
+    assert how.count("A_Entry") == 1
+    window = next(p for p in how.split("\n\n") if p.startswith("Le date di validità"))
+    assert "contano solo se i contatti entrano tramite l'automation" in window and "Con l'automation, eseguila entro il" in window
+    assert how.replace(window, "").count("automation") == 3
     assert "Assunzione da verificare al primo run reale: l'ingresso in questo journey è pianificato " \
            "dall'automation A_Entry." in how
     assert "ACTIVE è un filtro della entry query e nessuno split lo legge, quindi con l'import diretto non " \
@@ -406,7 +406,7 @@ def test_two_runs_give_identical_bytes():
 # ---------------------------------------------------------------------------
 
 def _how_to_run(report: str) -> str:
-    return report[report.index("### Come eseguire i test"):report.index("### Elenco degli scenari")]
+    return report[report.index("### Come eseguire i test"):report.index("### Scenari in ordine di esecuzione")]
 
 
 def _rows(result) -> list[dict]:

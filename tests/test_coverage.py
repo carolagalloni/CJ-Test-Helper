@@ -1262,3 +1262,14 @@ def test_no_exclusion_leaves_the_files_unchanged():
     for name in plain.files:
         if name.endswith(".csv"):
             assert plain.files[name] == unknown.files[name], name
+
+
+def test_field_groups_name_each_value_of_a_scenario_field():
+    from cjhelper.coverage import field_groups
+    from cjhelper.model import GENERATED_KEY
+    fields = [("DE_Config", "CHANNEL1"), ("DE_Config", "CampaignName"), ("DE_Config", "FLAG")]
+    values = {("DE_Config", "CHANNEL1"): "SMS", ("DE_Config", "CampaignName"): GENERATED_KEY,
+              ("DE_Config", "FLAG"): None}
+    assert field_groups(fields, values) == [
+        ("field:DE_Config.CHANNEL1=SMS", "CHANNEL1 = SMS", "DE_Config.CHANNEL1"),
+        ("field:DE_Config.FLAG=vuoto", "FLAG = vuoto", "DE_Config.FLAG")]

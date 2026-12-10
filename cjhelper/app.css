@@ -135,3 +135,8 @@ header[data-testid="stHeader"] { background: transparent; }
 
 /* The browser storage of the memory has nothing to show. */
 .st-key-memory-store { display: none; }
+
+/* The history above the steps: one tinted box, its expander without a second border. */
+.st-key-panel-history { padding: 0; }
+.st-key-panel-history [data-testid="stExpander"] > details { border: 0; background: transparent; }
+.st-key-panel-history [data-testid="stExpander"] > details > summary p { font-size: 13.5px; color: var(--cj-jet); }

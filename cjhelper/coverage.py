@@ -121,6 +121,7 @@ from .model import (
     Activity,
     BranchRef,
     GROUP_CHANNEL,
+    GROUP_FIELD,
     GROUP_OUTCOME,
     BranchStatus,
     Case,
@@ -2171,6 +2172,7 @@ class CoverageEngine:
             for group in entry["stat"]:
                 items.append((entry, "stat", group, group[2], self.settings.contacts_per_random_case))
         marked = []
+        fields: dict[str, str] = {}
         for entry, kind, item, leaves, contacts in items:
             ids = []
             for leaf in leaves:
@@ -2178,16 +2180,22 @@ class CoverageEngine:
                     labels.setdefault(gid, (gkind, label))
                     if gid not in ids:
                         ids.append(gid)
+            for gid, label, field_name in field_groups(self.scenario_fields, entry["values"]):
+                labels.setdefault(gid, (GROUP_FIELD, label))
+                fields[gid] = field_name
+                if gid not in ids:
+                    ids.append(gid)
             for gid in ids:
                 count = counts.setdefault(gid, [0, 0])
                 count[0] += 1
                 count[1] += contacts
             marked.append((entry, kind, item, leaves, contacts, ids))
-        order = sorted(labels, key=lambda gid: (labels[gid][0] != GROUP_CHANNEL, gid not in CHANNEL_ORDER,
+        kinds = (GROUP_CHANNEL, GROUP_OUTCOME, GROUP_FIELD)
+        order = sorted(labels, key=lambda gid: (kinds.index(labels[gid][0]), gid not in CHANNEL_ORDER,
                                                 CHANNEL_ORDER.index(gid) if gid in CHANNEL_ORDER else 0,
-                                                labels[gid][1].lower(), gid))
+                                                fields.get(gid, ""), labels[gid][1].lower(), gid))
         groups = [CaseGroup(gid, labels[gid][0], labels[gid][1], counts[gid][0], counts[gid][1],
-                            excluded=gid in excluded) for gid in order]
+                            excluded=gid in excluded, field=fields.get(gid, "")) for gid in order]
         self.group_sets = [(tuple(ids), contacts) for _, _, _, _, contacts, ids in marked]
         if not excluded:
             return groups, (0, 0)
@@ -2911,6 +2919,21 @@ def case_groups(journey, leaf) -> list[tuple[str, str, str]]:
         activity = journey.activities.get(key) if key else None
         name = ((activity.name if activity is not None else "") or key or "fine del journey").strip()
         out.append((f"outcome:{name}", GROUP_OUTCOME, name))
+    return out
+
+
+def field_groups(scenario_fields, values) -> list[tuple[str, str, str]]:
+    """10 December 2026: the groups "<Field> = <value>" of a scenario, one per scenario-level field read by the
+    journey, as (id, label, "<Table>.<Field>"). Generated keys are not values a tester groups by."""
+    out = []
+    for table, name in scenario_fields:
+        if (table, name) not in values:
+            continue
+        value = values[(table, name)]
+        if value == GENERATED_KEY:
+            continue
+        shown = "vuoto" if value is None else str(value)
+        out.append((f"field:{table}.{name}={shown}", f"{name} = {shown}", f"{table}.{name}"))
     return out
 
 

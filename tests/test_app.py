@@ -14,7 +14,7 @@ import io
 import json
 import re
 import zipfile
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -488,14 +488,14 @@ def test_settings_start_at_the_spec_defaults_with_inbox_and_run_identifier_first
     assert [w.label for w in at.text_input][:2] == [labels["real_inbox"], labels["run_id"]]
     more = _expander(at, app.MORE_SETTINGS)
     assert more.proto.expanded is False
-    spinners = [name for name in app.NUMBER_SETTINGS if name not in ("window_start_days", "window_end_days")]
-    numbers = {name: _widget(at.number_input, labels[name]).value for name in spinners}
-    assert numbers == {"contacts_per_case": 3, "contacts_per_random_case": 50, "wait_offset_hours": 0,
-                       "wait_offset_before_engagement_hours": 24, "min_validity_days": 1}
-    assert {w.label for w in more.number_input} == {labels[name] for name in spinners}
-    # Spec, "Settings on the page": the validity window is one range slider, the date format a picklist.
-    window = _widget(at.slider, app.WINDOW_LABEL)
-    assert window.value == (-1, 7) and (window.min, window.max) == app.WINDOW_RANGE
+    # Spec, "Look of the date settings": only the date settings the pilot uses, named after its fields. The pilot
+    # compares no date with Today, so the margin for a late activation is not shown.
+    numbers = {w.label: w.value for w in more.number_input}
+    assert numbers == {labels["contacts_per_case"]: 3, labels["contacts_per_random_case"]: 50,
+                       app.WAIT_END_LABEL: 0, app.ENGAGEMENT_TIME_LABEL: 24}
+    window = _widget(at.date_input, "Date di validità scritte in START_DATE e END_DATE di DE_NCRM_AD_HOC_CONFIG")
+    today = datetime.now().date()
+    assert window.value == (today - timedelta(days=1), today + timedelta(days=7))
     date_format = _widget(at.selectbox, labels["date_format"])
     assert date_format.value == "%Y-%m-%d %H:%M" and list(date_format.options)[0].startswith("YYYY-MM-DD HH:MM · ")
     texts = {name: _widget(at.text_input, labels[name]).value
@@ -503,8 +503,11 @@ def test_settings_start_at_the_spec_defaults_with_inbox_and_run_identifier_first
     assert texts == {"real_inbox": "", "real_phone": "", "fake_phone": "333333333333", "run_id": "R01"}
     captions = _captions(at)
     for note in (app.SETTING_NOTES["real_inbox"], app.SETTING_NOTES["run_id"], app.SETTING_NOTES["real_phone"],
-                 "Da 1 giorno prima della generazione a 7 giorni dopo la generazione.", app.GENERATE_NOTE):
+                 app.GENERATE_NOTE):
         assert note in captions
+    assert any("Con l'import diretto del CSV di ingresso la entry query non viene eseguita" in c for c in captions)
+    assert any(c.startswith("I wait by attribute aspettano fino alla data scritta in WAIT2, WAIT1 e WAIT3 di "
+                            "DE_NCRM_AD_HOC_CONFIG.") for c in captions)
     assert any(c.startswith("Di default le date sono scritte come YYYY-MM-DD HH:MM, per esempio ") for c in captions)
     one_active = _widget(at.checkbox, labels["one_active_scenario"])
     assert one_active.value is True and not one_active.disabled
@@ -528,7 +531,6 @@ def _stub_result(checks=None, files=None, journey_name="CJ demo", real_inbox="",
     rows = "".join(f"TST_R01_C{n:04d},,x_{n}\n" for n in range(1, 13)).encode()
     if files is None:
         files = {"DE_Entry.csv": b"ContactId,Email,Note\n" + rows,
-                 "scenarios.csv": b"scenario_key,run_order\nTST_R01_S01,1\nTST_R01_S02,2\n",
                  "testbook.xlsx": b"xlsx", "report.md": b"# Report\n"}
     field = "DE_Config.ACTIVE" if one_active else None
     scenario_rows = [{"scenario_key": "TST_R01_S01", "active_at_start": "yes", "activation_field": field},
@@ -600,10 +602,9 @@ def test_summary_import_and_download_notes():
         "Entry source con pianificazione ricorrente")
     assert app.download_lines(result) == [
         "DE_Entry.csv: i dati da importare.",
-        "scenarios.csv: gli scenari in ordine di esecuzione, con quello attivo all'inizio.",
         "testbook.xlsx: i test e i risultati attesi.",
         "report.md: cosa è coperto, cosa no e perché, e come eseguire i test."]
-    assert app.preview_files(result) == ["scenarios.csv", "DE_Entry.csv"]
+    assert app.preview_files(result) == ["DE_Entry.csv"]
     warnings, left_out = app.generation_warnings(result)
     assert warnings == ["Pattern sospetto: T.F is compared with 'Email' and 'EMAIL'",
                         "The entry query selects 2 columns it does not have."] and left_out
@@ -629,15 +630,13 @@ def test_result_step_shows_summary_import_previews_download_checks_and_warnings(
     assert "- :green-badge[Superato] Every key joins" in text and "a note on a passed check" not in text
     assert "- :red-badge[Non superato] Values respect the schema" in text
     assert "    - problem 20" in text and "problem 21" not in text and "    - e altri 3" in text
-    assert [tab.label for tab in at.tabs] == ["scenarios.csv", "DE_Entry.csv"]
+    assert [tab.label for tab in at.tabs] == ["DE_Entry.csv"]          # scenarios.csv is no longer in the zip
     frames = [frame.value for frame in at.dataframe]
-    assert list(frames[0].columns) == ["scenario_key", "run_order"] and len(frames[0]) == 2
-    entry = frames[1]
+    entry = frames[0]
     assert list(entry.columns) == ["ContactId", "Email", "Note"] and len(entry) == app.PREVIEW_ROWS
     assert list(entry.iloc[0]) == ["TST_R01_C0001", "", "x_1"]          # the values as the file writes them
-    assert "2 righe · 2 colonne. Il file completo è nello zip." in captions
     assert "Prime 10 di 12 righe · 3 colonne. Il file completo è nello zip." in captions
-    assert "CJ demo_test_data.zip contiene 4 file:" in text
+    assert "CJ demo_test_data.zip contiene 3 file:" in text
     assert "- DE_Entry.csv: i dati da importare." in text
     warnings = _expander(at, "Warning della generazione (2)")
     assert warnings.proto.expanded is False
@@ -801,8 +800,7 @@ def test_generate_on_pilot_then_download_without_generating_again(pilot_bytes, m
     assert len(re.findall(r"^- :(green|red)-badge\[(Superato|Non superato)\] ", text,
                           flags=re.MULTILINE)) == len(result.checks)
     tabs = [tab.label for tab in at.tabs]
-    assert tabs[0] == "scenarios.csv"
-    assert sorted(tabs) == sorted([f"{t}.csv" for t in PILOT_CSV_TABLES] + ["scenarios.csv"])
+    assert sorted(tabs) == sorted(f"{t}.csv" for t in PILOT_CSV_TABLES)      # scenarios.csv is not in the zip
     frames = dict(zip(tabs, (frame.value for frame in at.dataframe)))
     assert len(frames) == len(tabs) and not at.table and not at.code
     entry = frames["DE_NCM_AdHoc_Entry.csv"]
@@ -814,8 +812,8 @@ def test_generate_on_pilot_then_download_without_generating_again(pilot_bytes, m
     with zipfile.ZipFile(io.BytesIO(stored.zip_bytes)) as archive:
         assert archive.namelist() == list(result.files)
     assert sorted(result.files) == sorted([f"{t}.csv" for t in PILOT_CSV_TABLES]
-                                          + [outputs.SCENARIOS_FILE, outputs.TESTBOOK_FILE, outputs.REPORT_FILE])
-    assert "CJ_SkYDE_NCRM_Demo_final_test_data.zip contiene 7 file:" in text
+                                          + [outputs.TESTBOOK_FILE, outputs.REPORT_FILE])
+    assert "CJ_SkYDE_NCRM_Demo_final_test_data.zip contiene 6 file:" in text
     assert "UPDATECONTACTDATAV2" not in text and "MULTICRITERIADECISIONV2" not in text
 
     # Spec, "Preview of the testbook": how many tests, one per case, before the download.
@@ -823,7 +821,8 @@ def test_generate_on_pilot_then_download_without_generating_again(pilot_bytes, m
     assert len(at.dataframe) == len(tabs) and '<div class="cj-tb"><table>' in text
     # Spec, "Test groups": one checkbox per group, all selected; regenerating needs a change.
     groups = [c for c in at.checkbox if c.key and c.key.startswith(app.GROUP_KEY_PREFIX)]
-    assert len(groups) == len(result.coverage.groups) and all(c.value for c in groups)
+    shown = [g for g in result.coverage.groups if g.kind != "field"]    # field groups appear once a field is picked
+    assert len(groups) == len(shown) and all(c.value for c in groups)
     assert _widget(at.button, "Genera di nuovo con i gruppi scelti").disabled
 
     _zip_buttons(at)[0].click().run(timeout=TIMEOUT)
@@ -951,11 +950,11 @@ def test_date_formats_that_cannot_write_a_date_are_refused():
     assert label == "DD/MM/YYYY HH:MM · 09/12/2026 10:05"
 
 
-def test_the_validity_window_in_words():
-    assert app.window_text(-1, 7) == "Da 1 giorno prima della generazione a 7 giorni dopo la generazione."
-    assert app.window_text(0, 1) == "Dall'ora di generazione a 1 giorno dopo la generazione."
-    assert app.window_text(-3, 0) == "Da 3 giorni prima della generazione all'ora di generazione."
-
+def test_date_settings_in_words():
+    assert app.fields_text([("T", "START"), ("T", "END"), ("U", "W")]) == "START e END di T; W di U"
+    now = datetime(2026, 12, 10, 9, 30)
+    assert app.window_dates_text(-1, 7, now).endswith("generando adesso, entrano fino al 17/12/2026 09:30.")
+    assert app.window_dates_text(2, 7, now).endswith("fino al 17/12/2026 09:30 e non prima del 12/12/2026 09:30.")
 
 def test_what_a_choice_of_groups_leaves():
     result = SimpleNamespace(coverage=SimpleNamespace(group_sets=[
@@ -1000,7 +999,8 @@ def test_the_history_of_the_same_journey_restores_the_settings(pilot_bytes):
     assert _widget(at.text_input, labels["real_inbox"]).value == "me@example.com"
     assert _widget(at.text_input, labels["run_id"]).value == "R05"        # the next run identifier
     assert _widget(at.number_input, labels["contacts_per_case"]).value == 2
-    assert _widget(at.slider, app.WINDOW_LABEL).value == (-2, 5)
+    today = datetime.now().date()
+    assert at.date_input[0].value == (today - timedelta(days=2), today + timedelta(days=5))
     assert _widget(at.selectbox, labels["date_format"]).value == "%d/%m/%Y %H:%M"
     assert any(c.startswith("Impostazioni ripristinate dall'ultima generazione di questo journey, il 8/12/2026 alle "
                             "17:30. L'ultimo run identifier usato era R04: qui è proposto R05.") for c in _captions(at))
@@ -1032,7 +1032,8 @@ def test_step_one_lists_the_journeys_generated_in_this_browser():
     at.run(timeout=TIMEOUT)
     assert not at.exception
     text = _markdown(at)
-    assert "Journey già generati in questo browser" in text
+    history = [e for e in at.expander if "Journey già generati in questo browser" in e.label]
+    assert len(history) == 1 and history[0].proto.expanded is True        # open: no journey is loaded
     assert f"**{PILOT_JOURNEY}**  \ngenerato il 8/12/2026 alle 09:05 · run R02 · 31 casi · 1 gruppo escluso · da export" in text
     assert "**Upsell Gas**  \ngenerato il 7/12/2026 alle 16:00 · run R01 · 4 casi · da Marketing Cloud" in text
     # Only the entry with a kept zip downloads it again; without credentials no journey reopens.
@@ -1073,3 +1074,36 @@ def test_generating_again_without_a_group_keeps_the_other_settings(pilot_bytes, 
     assert len(_zip_buttons(at)) == 1 and _card(at, app.STEP_FINISH).proto.expanded is True
     (entry,) = app.memory.entries(at.session_state[app.MEMORY_KEY])
     assert entry["excluded_groups"] == ["channel:none"]
+
+
+@needs_pilot
+def test_groups_by_the_value_of_a_scenario_field(pilot_bytes, monkeypatch):
+    """10 December 2026: the tester picks a scenario-level field and removes the scenarios with one of its values."""
+    from cjhelper.model import CaseGroup
+    calls = []
+
+    def stand_in_generate(data, settings):
+        calls.append(settings)
+        result = _stub_result(journey_name=PILOT_JOURNEY)
+        result.settings = settings
+        result.coverage.groups = [
+            CaseGroup("channel:email", "channel", "Email", 3, 9),
+            CaseGroup("field:DE_Config.CHANNEL1=Email", "field", "CHANNEL1 = Email", 2, 6, field="DE_Config.CHANNEL1"),
+            CaseGroup("field:DE_Config.CHANNEL1=SMS", "field", "CHANNEL1 = SMS", 1, 3, field="DE_Config.CHANNEL1"),
+            CaseGroup("field:DE_Config.ACTIVE=True", "field", "ACTIVE = True", 3, 9, field="DE_Config.ACTIVE")]
+        result.coverage.group_sets = [
+            (("channel:email", "field:DE_Config.CHANNEL1=Email", "field:DE_Config.ACTIVE=True"), 3)] * 2 + [
+            (("channel:email", "field:DE_Config.CHANNEL1=SMS", "field:DE_Config.ACTIVE=True"), 3)]
+        return result
+
+    monkeypatch.setattr(pipeline, "generate", stand_in_generate)
+    at = AppTest.from_function(_render_page, args=(pilot_bytes,)).run(timeout=TIMEOUT)
+    _widget(at.button, app.GENERATE_LABEL).click().run(timeout=TIMEOUT)
+    picker = next(s for s in at.selectbox if s.key == "cjhelper.group_field")
+    assert picker.value is None and list(picker.options) == ["DE_Config.CHANNEL1"]   # one value only: not offered
+    picker.set_value("DE_Config.CHANNEL1").run(timeout=TIMEOUT)
+    next(c for c in at.checkbox if c.key == app.GROUP_KEY_PREFIX + "field:DE_Config.CHANNEL1=SMS").uncheck().run(
+        timeout=TIMEOUT)
+    assert "Con questa scelta restano 2 casi su 3, 6 contatti." in _captions(at)
+    _widget(at.button, "Genera di nuovo con i gruppi scelti").click().run(timeout=TIMEOUT)
+    assert not at.exception and calls[-1].excluded_groups == ("field:DE_Config.CHANNEL1=SMS",)

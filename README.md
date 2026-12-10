@@ -94,7 +94,6 @@ Il comando termina con codice 0 quando tutti i trust check sono superati e con c
 | File | Contenuto |
 | --- | --- |
 | `<TableName>.csv` | Un file per ogni tabella letta dal journey o dalla entry query, comprese le tabelle di collegamento attraverso cui il journey raggiunge una tabella, con tutti gli scenari insieme, pronto da importare. UTF-8, separato da virgole, con i nomi esatti dei campi dello schema come intestazione, `True` e `False` per i Boolean e una cella vuota per il null. Il CSV di una data extension sincronizzata dal CRM (managed) si importa come gli altri; il report dice solo che la tabella è sincronizzata e che le sue righe arriveranno anche dalla sincronizzazione. |
-| `scenarios.csv` | Una riga per scenario: la chiave, l'ordine di esecuzione, quale scenario è attivo all'inizio, i casi e i contatti, e i valori a livello di scenario. |
 | `report.md` | Da leggere per primo. Riepilogo, trust check, tabelle, come eseguire i test, scenari e casi, branch non coperti e perché, criteri di uscita (sezione "Criteri di uscita"), elementi non supportati, warning e pattern sospetti, assunzioni, impostazioni usate. Si apre con un avviso quando elementi non supportati lasciano branch non coperti e, quando i dati dipendono dalla data di oggi, con la scadenza di attivazione: l'ora entro cui importare i file e attivare il journey. |
 | `testbook.xlsx` | Un test per caso nel formato del team: ID, Owner system, Test name, Description, Pre conditions, Detailed steps, Expected result, Status, Note. I passi danno anche la durata minima di ogni test e la timeline del caso (il giorno e l'ora di ogni passo, contati dall'ora di ingresso), e le note riportano la scadenza di attivazione dei suoi dati. |
 | `test_data.zip` | Tutti i file precedenti in un solo archivio. |
@@ -227,11 +226,13 @@ Dal 9 dicembre 2026 (docs/spec.md, "Page changes, test groups and memory"):
 
 - La finestra di validità si imposta con uno slider a due estremi; il formato delle date si sceglie da un elenco o si scrive a mano (`DD/MM/YYYY HH:MM` oppure un formato strftime).
 - Dopo la generazione la pagina mostra l'anteprima del testbook (quanti test, uno per caso) e i gruppi di test, per canale (Email, SMS, Nessun invio) e per esito (ultima attività del percorso). Deselezionando un gruppo e generando di nuovo, i suoi casi escono da CSV e testbook; i branch coperti solo da loro risultano non coperti nel report, con il motivo. Con nessun gruppo escluso i CSV non cambiano.
-- `scenarios.csv` ha una colonna per ogni campo di chiave primaria delle tabelle a livello di scenario (nel pilota `DE_NCRM_AD_HOC_CONFIG.CampaignName`): la chiave della riga dello scenario nel suo CSV.
+- Dal 10 dicembre 2026 lo zip non contiene più `scenarios.csv`: gli scenari sono nella tabella "Scenari in ordine di esecuzione" di report.md, con la colonna "Riga in DE_NCRM_AD_HOC_CONFIG (CampaignName)" per trovare la riga di ogni scenario nel CSV.
+- Gruppi di test anche per valore di un campo dello scenario: nel pilota, scegliendo CHANNEL1, si tolgono interi scenari per canale (Email, SMS, DM, OB).
+- Le impostazioni delle date mostrano solo quello che il journey usa, con i nomi dei suoi campi. Le date di validità contano solo se i contatti entrano tramite l'automation: con l'import diretto la entry query non viene eseguita.
 - Il quinto step, "Come proseguire", dice che il lavoro nella pagina è finito e cosa fare dopo.
 - Memoria (rivista il 10 dicembre 2026): dopo ogni generazione il journey entra nell'elenco dei "Journey già generati in questo browser", nello step 1, con le impostazioni, i gruppi esclusi e, per i 5 più recenti, lo zip da scaricare di nuovo senza rigenerare. Ricaricando lo stesso journey le impostazioni vengono ripristinate e viene proposto il run identifier successivo. Tutto resta nel browser (local storage): niente file da scaricare, niente export né credenziali, nulla sul server. Serve Streamlit 1.51 o successivo.
 
-L'interfaccia, i messaggi del generatore (warning, trust check, errori di lettura) e i testi dei file scaricati sono in italiano; restano in inglese i termini d'uso comune del team, i nomi dei file e le intestazioni di colonna di scenarios.csv e del testbook (vedi docs/brand.md, "Glossario").
+L'interfaccia, i messaggi del generatore (warning, trust check, errori di lettura) e i testi dei file scaricati sono in italiano; restano in inglese i termini d'uso comune del team, i nomi dei file e le intestazioni di colonna del testbook (vedi docs/brand.md, "Glossario").
 
 ## Per gli sviluppatori
 

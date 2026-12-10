@@ -16,7 +16,6 @@ def _data_files(package, table_model, cov, settings, now) -> tuple[dict[str, byt
         table_data = data.tables.get(name)
         if table_data is not None:
             files[f"{name}.csv"] = outputs.write_table_csv(table_data, package.tables[name])
-    files["scenarios.csv"] = outputs.write_scenarios_csv(data.scenarios_rows)
     return files, data
 
 

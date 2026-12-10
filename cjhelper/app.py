@@ -27,7 +27,7 @@ the entry source, as report.md's How to run does.
 The page is a thin layer ("Code structure": the Streamlit page is a thin layer on top of the
 package). Every decision comes from the package: ``loader`` and ``tables`` for what was detected,
 ``model.Settings`` for the defaults, ``pipeline.generate`` for the files and checks, the generated
-rows (``scenarios.csv``) for the active scenario and its activation field, ``outputs`` for reading
+rows (``GeneratedData.scenarios_rows``) for the active scenario and its activation field, ``outputs`` for reading
 the CSVs back, for the file names and for the zip. This module only turns their results into
 widgets and text. The look follows docs/brand.md (layout, colours, fonts) and docs/ux-review.md.
 
@@ -51,7 +51,7 @@ import traceback
 from collections import Counter
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterable, Iterator, Mapping, Optional
 
@@ -79,15 +79,18 @@ from cjhelper.model import (  # noqa: E402
     KIND_WAIT_DURATION,
     KIND_WAIT_STO,
     GROUP_CHANNEL,
+    GROUP_FIELD,
     GROUP_OUTCOME,
     STATUS_NOT_COVERED,
     CaseGroup,
+    DateBoundFilter,
     FieldRef,
     GenerationResult,
     Journey,
     Package,
     Settings,
     TableModel,
+    formula_conditions,
 )
 
 LOG = logging.getLogger(__name__)
@@ -249,8 +252,11 @@ SETTING_HELP: dict[str, str] = {
 DEFAULT_DATE_PATTERN = "YYYY-MM-DD HH:MM"     # how the spec writes the default date format
 # Spec, "Settings on the page" (9 December 2026): the validity window as one range slider, the date format as a
 # picklist in which a format can also be typed.
-WINDOW_LABEL = "Finestra di validità (giorni dalla generazione)"
-WINDOW_RANGE = (-30, 90)
+WINDOW_HELP = ("Le date di inizio e fine scritte nei campi che la entry query filtra. Di default da ieri a tra 7 "
+               "giorni.")
+WAIT_END_LABEL = "Quando finiscono i wait by attribute (ore dopo la generazione)"
+ENGAGEMENT_TIME_LABEL = "Tempo per aprire l'email prima di un engagement split (ore)"
+MARGIN_LABEL = "Margine per attivare in ritardo (giorni)"
 DATE_FORMATS = ("%Y-%m-%d %H:%M", "%Y-%m-%d", "%d/%m/%Y %H:%M", "%d/%m/%Y", "%m/%d/%Y %H:%M", "%Y-%m-%dT%H:%M:%S")
 DATE_FORMAT_HELP = ("Scegli un formato o scrivine uno a mano, per esempio DD/MM/YYYY HH:MM (MM dopo HH: sono i "
                     "minuti) oppure un formato strftime come %d/%m/%Y.")
@@ -258,7 +264,6 @@ _DATE_TOKENS = re.compile(r"YYYY|YY|MM|DD|HH|hh|mm|SS|ss")
 
 # What each file of the zip is for (spec, "Outputs").
 FILE_PURPOSES: dict[str, str] = {
-    outputs.SCENARIOS_FILE: "gli scenari in ordine di esecuzione, con quello attivo all'inizio",
     outputs.TESTBOOK_FILE: "i test e i risultati attesi",
     outputs.REPORT_FILE: "cosa è coperto, cosa no e perché, e come eseguire i test",
 }
@@ -300,6 +305,11 @@ class DetectionSummary:
     exits: list[str] = field(default_factory=list)   # the exit criteria, one line each (step 3, "Exit criteria")
     from_api: bool = False                 # spec v2: the structure was read from the APIs, not from an export
     journey_key: str = ""                  # the journey's key: a memory is restored for the same key
+    # What the journey does with dates, so that step 3 shows only the date settings that apply, with real names.
+    window_fields: list[tuple[str, str, str]] = field(default_factory=list)   # (table, column, "start"/"end")
+    attribute_waits: list[tuple[str, str]] = field(default_factory=list)      # (wait name, "Table.Field")
+    has_engagement: bool = False           # an engagement split: the wait date before it leaves time for the email
+    has_relative_dates: bool = False       # conditions on "Today" or waits with an offset: the validity applies
 
 
 def activity_counts(journey: Journey) -> list[tuple[str, int]]:
@@ -386,7 +396,38 @@ def summarize_detection(package: Package, table_model: TableModel) -> DetectionS
         exits=exit_lines(package),
         from_api=(package.source or {}).get("type") == "api",
         journey_key=package.journey.key or "",
+        **date_facts(package, table_model),
     )
+
+
+def date_facts(package: Package, table_model: TableModel) -> dict[str, Any]:
+    """Spec, "Look of the date settings" (10 December 2026): the date settings that apply to this journey.
+
+    - the validity window applies to the date-range filters of the entry query and of the queries feeding it;
+    - the wait offsets apply to the waits by attribute (the date in their field is test data, not part of the
+      journey), the second one only when the journey has an engagement split;
+    - the minimum validity applies to conditions compared with "Today" and to waits by attribute with an offset.
+    """
+    window: list[tuple[str, str, str]] = []
+    for query in list(getattr(table_model, "source_queries", None) or []):
+        for flt in query.filters:
+            if isinstance(flt, DateBoundFilter):
+                item = (flt.column.table, flt.column.column, flt.bound)
+                if item not in window:
+                    window.append(item)
+    journey = package.journey
+    waits, relative = [], False
+    for activity in journey.activities.values():
+        if activity.kind == KIND_WAIT_ATTRIBUTE and activity.wait_field:
+            waits.append((activity.name or activity.key, f"{activity.wait_field[0]}.{activity.wait_field[1]}"))
+            relative = relative or bool(activity.wait_offset_amount)
+        for outcome in activity.outcomes:
+            relative = relative or any(c.relative is not None for c in formula_conditions(outcome.formula))
+    for exit_ in list(getattr(journey, "exits", None) or []):
+        relative = relative or any(c.relative is not None for c in formula_conditions(exit_.formula))
+    return {"window_fields": window, "attribute_waits": waits,
+            "has_engagement": any(a.kind == KIND_ENGAGEMENT for a in journey.activities.values()),
+            "has_relative_dates": relative}
 
 
 def load_summary(data: bytes) -> DetectionSummary:
@@ -589,7 +630,7 @@ def _inbox_missing(result: GenerationResult) -> bool:
 def import_notes(result: GenerationResult) -> list[str]:
     """Spec, "One scenario at a time" and "Data is read live", in the words of report.md's How to run.
 
-    The active scenario and its activation field come from the generated scenarios.csv rows. Spec, "Entry
+    The active scenario and its activation field come from the generated scenario rows. Spec, "Entry
     source and procedure": the entry procedure follows the entry source (``outputs.entry_kind``).
     """
     notes = [f"Apri prima {outputs.REPORT_FILE}: la sezione Come eseguire i test indica l'ordine di import."]
@@ -646,9 +687,9 @@ def csv_table(content: bytes, limit: int = PREVIEW_ROWS) -> tuple[list[str], lis
 
 
 def preview_files(result: GenerationResult) -> list[str]:
-    """The CSVs of the zip, scenarios.csv first because it is the run plan."""
+    """The CSVs of the zip, in the zip's order."""
     names = [name for name in result.files if name.lower().endswith(".csv")]
-    return sorted(names, key=lambda name: name != outputs.SCENARIOS_FILE)
+    return names
 
 
 def download_lines(result: GenerationResult) -> list[str]:
@@ -693,7 +734,9 @@ def testbook_table_html(rows: list[list[str]]) -> str:
     return f'<div class="cj-tb"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
-GROUP_KIND_LABELS = {GROUP_CHANNEL: "Per canale", GROUP_OUTCOME: "Per esito (ultima attività del percorso)"}
+GROUP_KIND_LABELS = {GROUP_CHANNEL: "Per canale di invio (Email, SMS)",
+                     GROUP_OUTCOME: "Per esito (ultima attività del percorso)",
+                     GROUP_FIELD: "Per valore di un campo dello scenario (per esempio i canali della campagna)"}
 
 
 def remaining_after(result: GenerationResult, excluded: Iterable[str]) -> tuple[int, int, int]:
@@ -806,6 +849,7 @@ def main() -> None:
                    else _md(f"{uploaded.name} · {_size_text(len(data))}"))
     phase = _phase(data)
     stepper.html(_stepper_html(phase, first))   # drawn now, so that it shows during a generation too
+    _history_panel(expanded=phase in (PHASE_EMPTY, PHASE_ERROR))
     open_first = phase in (PHASE_EMPTY, PHASE_ERROR)
     with _card(1, "upload", STEP_SOURCE if api else STEP_UPLOAD, summary,
                expanded=open_first, state="now" if open_first else "done"):
@@ -818,7 +862,6 @@ def main() -> None:
         else:
             st.file_uploader(UPLOAD_LABEL, key=UPLOAD_KEY)
             st.caption(_md(UPLOAD_NOTE))
-        _history_panel()
     final = render(data)
     if final != phase:
         stepper.html(_stepper_html(final, first))
@@ -1247,21 +1290,7 @@ def _settings_form(summary: DetectionSummary, running: bool,
             with right:
                 values["fake_phone"] = _text("fake_phone", defaults)
             _label("Date")
-            start, end = int(defaults["window_start_days"]), int(defaults["window_end_days"])
-            low, high = min(WINDOW_RANGE[0], start, end), max(WINDOW_RANGE[1], start, end)
-            window = st.slider(WINDOW_LABEL, min_value=low, max_value=high, value=(min(start, end), max(start, end)),
-                               step=1, help="Trascina i due estremi: inizio e fine della finestra di validità.")
-            values["window_start_days"], values["window_end_days"] = int(window[0]), int(window[1])
-            st.caption(_md(window_text(values["window_start_days"], values["window_end_days"])))
-            left, right = st.columns(2, vertical_alignment="bottom")
-            with left:
-                values["wait_offset_hours"] = _number("wait_offset_hours", defaults)
-            with right:
-                values["wait_offset_before_engagement_hours"] = _number("wait_offset_before_engagement_hours",
-                                                                        defaults)
-            left, right = st.columns(2, vertical_alignment="bottom")
-            with left:
-                values["min_validity_days"] = _number("min_validity_days", defaults, min_value=0)
+            _date_settings(summary, defaults, values)
             values["date_format"] = _date_format(defaults)
             st.caption(_md(date_format_note(datetime.now())))
             _label("Scenari")
@@ -1285,6 +1314,69 @@ def _settings_form(summary: DetectionSummary, running: bool,
     return settings_from_form(values), submitted
 
 
+def fields_text(refs: Iterable[tuple[str, str]]) -> str:
+    """Fields grouped by table: "START_DATE e END_DATE di DE_NCRM_AD_HOC_CONFIG"."""
+    by_table: dict[str, list[str]] = {}
+    for table, column in refs:
+        names = by_table.setdefault(table, [])
+        if column not in names:
+            names.append(column)
+    return "; ".join(f"{_join_words(names)} di {table}" for table, names in by_table.items())
+
+
+def window_dates_text(start_days: int, end_days: int, now: datetime) -> str:
+    """Spec, "Look of the date settings": when the window applies (entry through the automation), with dates."""
+    end = now + timedelta(days=end_days)
+    text = ("Con l'import diretto del CSV di ingresso la entry query non viene eseguita, quindi queste date non "
+            "bloccano l'ingresso. Contano se i contatti entrano tramite l'automation: generando adesso, entrano "
+            f"fino al {end:%d/%m/%Y %H:%M}")
+    if start_days > 0:
+        text += f" e non prima del {now + timedelta(days=start_days):%d/%m/%Y %H:%M}"
+    return text + "."
+
+
+def _date_settings(summary: DetectionSummary, defaults: Mapping[str, Any], values: dict[str, Any]) -> None:
+    """Spec, "Look of the date settings" (10 December 2026): only the date settings this journey uses, named after
+    its fields, each with what goes wrong when it is wrong. The others keep their defaults."""
+    now = datetime.now()
+    for name in ("window_start_days", "window_end_days", "wait_offset_hours", "wait_offset_before_engagement_hours",
+                 "min_validity_days"):
+        values[name] = int(defaults[name])
+    if summary.window_fields:
+        today = now.date()
+        start, end = sorted((int(defaults["window_start_days"]), int(defaults["window_end_days"])))
+        picked = st.date_input(f"Date di validità scritte in {fields_text((t, c) for t, c, _ in summary.window_fields)}",
+                               value=(today + timedelta(days=start), today + timedelta(days=end)), format="DD/MM/YYYY",
+                               key="cjhelper.window", help=WINDOW_HELP)
+        if isinstance(picked, (list, tuple)) and len(picked) == 2:
+            values["window_start_days"] = (picked[0] - today).days
+            values["window_end_days"] = (picked[1] - today).days
+        st.caption(_md("La entry query prende solo le righe con la data di oggi dentro questo intervallo, quindi il "
+                       "generatore scrive queste date perché lo scenario risulti in corso. L'inizio è un giorno prima "
+                       "perché la entry query confronta le date in UTC. "
+                       + window_dates_text(values["window_start_days"], values["window_end_days"], now)))
+    if summary.attribute_waits:
+        refs = [tuple(ref.split(".", 1)) for _, ref in summary.attribute_waits]
+        left, right = st.columns(2, vertical_alignment="top")
+        with left:
+            values["wait_offset_hours"] = _number("wait_offset_hours", defaults, label=WAIT_END_LABEL)
+            st.caption(_md(f"I wait by attribute aspettano fino alla data scritta in {fields_text(refs)}. Il journey "
+                           "indica il campo, non la data: la data è un dato di test. Con 0 il wait finisce subito."))
+        if summary.has_engagement:
+            with right:
+                values["wait_offset_before_engagement_hours"] = _number(
+                    "wait_offset_before_engagement_hours", defaults, label=ENGAGEMENT_TIME_LABEL)
+                st.caption(_md("Se dopo il wait c'è un engagement split, la data del wait va avanti di queste ore: è il "
+                               "tempo per aprire o cliccare l'email prima che lo split la controlli."))
+    if summary.has_relative_dates:
+        left, _ = st.columns(2)
+        with left:
+            values["min_validity_days"] = _number("min_validity_days", defaults, min_value=0, label=MARGIN_LABEL)
+            st.caption(_md("Il journey confronta delle date con Today: i valori vengono scelti perché portino sullo "
+                           "stesso branch anche attivando il journey fino a questi giorni dopo la generazione. Il "
+                           "report dà la scadenza per importare e attivare."))
+
+
 def _date_format(defaults: Mapping[str, Any]) -> str:
     """The date format: a picklist of common formats, in which a format can also be typed."""
     now = datetime.now()
@@ -1296,19 +1388,9 @@ def _date_format(defaults: Mapping[str, Any]) -> str:
     return str(picked if picked is not None else current)
 
 
-def window_text(start: int, end: int) -> str:
-    """The validity window in words: "Da 1 giorno prima della generazione a 7 giorni dopo la generazione."."""
-    def bound(days: int) -> str:
-        if days == 0:
-            return "l'ora di generazione"
-        return f"{_count(abs(days), 'giorno', 'giorni')} {'prima della' if days < 0 else 'dopo la'} generazione"
-    first = "Dall'ora di generazione" if start == 0 else f"Da {bound(start)}"
-    second = "all'ora di generazione" if end == 0 else f"a {bound(end)}"
-    return f"{first} {second}."
-
-
-def _number(name: str, defaults: Mapping[str, Any], min_value: Optional[int] = None) -> int:
-    return st.number_input(SETTING_LABELS[name], value=defaults[name], min_value=min_value, step=1,
+def _number(name: str, defaults: Mapping[str, Any], min_value: Optional[int] = None,
+            label: Optional[str] = None) -> int:
+    return st.number_input(label or SETTING_LABELS[name], value=defaults[name], min_value=min_value, step=1,
                            help=SETTING_HELP.get(name))
 
 
@@ -1375,7 +1457,7 @@ def _groups_picker(result: GenerationResult, digest: str, settings: Settings, ru
     st.caption("Deseleziona i gruppi da non testare e genera di nuovo: i loro casi escono da CSV e testbook, e i "
                "branch coperti solo da loro risultano non coperti nel report. I gruppi sono calcolati dal percorso "
                "atteso di ogni caso, con regole fisse.")
-    unchecked: list[str] = []
+    unchecked: list[str] = _field_groups_picker(result, groups)
     columns = st.columns(2, gap="large")
     for column, kind in zip(columns, (GROUP_CHANNEL, GROUP_OUTCOME)):
         with column:
@@ -1393,7 +1475,7 @@ def _groups_picker(result: GenerationResult, digest: str, settings: Settings, ru
         clicked = st.button("Genera di nuovo con i gruppi scelti", disabled=running or not changed or cases == 0,
                             key="cjhelper.regenerate")
         if cases == 0:
-            st.caption("Con questa scelta non resta nessun caso: lascia selezionato almeno un gruppo per canale.")
+            st.caption("Con questa scelta non resta nessun caso: lascia selezionato almeno un gruppo di ogni tipo.")
         else:
             st.caption(_md(f"Con questa scelta restano {cases} casi su {total}, "
                            f"{_count(contacts, 'contatto', 'contatti')}."))
@@ -1403,6 +1485,38 @@ def _groups_picker(result: GenerationResult, digest: str, settings: Settings, ru
         st.session_state.pop(RESULT_KEY, None)
         st.session_state[PENDING_KEY] = (digest, replace(settings, excluded_groups=tuple(unchecked)))
         st.rerun()
+
+
+def _field_groups_picker(result: GenerationResult, groups: list[CaseGroup]) -> list[str]:
+    """10 December 2026: the groups by the value of one scenario-level field the tester picks (on the pilot
+    CHANNEL1 = Email, SMS, DM, OB: whole scenarios by channel). Returns the groups left unchecked, those of the
+    other fields that the last generation excluded included."""
+    by_field: dict[str, list[CaseGroup]] = {}
+    for group in groups:
+        if group.kind == GROUP_FIELD and group.field:
+            by_field.setdefault(group.field, []).append(group)
+    by_field = {name: items for name, items in by_field.items() if len(items) > 1}
+    if not by_field:
+        return []
+    excluded = set(result.settings.excluded_groups)
+    names = sorted(by_field)
+    already = next((name for name in names if any(g.id in excluded for g in by_field[name])), None)
+    st.markdown(f"**{_md(GROUP_KIND_LABELS[GROUP_FIELD])}**")
+    picked = st.selectbox("Campo per cui raggruppare", names, index=names.index(already) if already else None,
+                          placeholder="Scegli un campo, per esempio un canale", key="cjhelper.group_field",
+                          label_visibility="collapsed")
+    unchecked = [g.id for name, items in by_field.items() if name != picked for g in items if g.id in excluded]
+    if picked is None:
+        st.caption("Un gruppo per ogni valore del campo: deselezionarne uno toglie gli scenari che hanno quel valore.")
+        return unchecked
+    columns = st.columns(3)
+    for number, group in enumerate(by_field[picked]):
+        with columns[number % 3]:
+            label = (f"{group.label} · {_count(group.case_count, 'caso', 'casi')}, "
+                     f"{_count(group.contact_count, 'contatto', 'contatti')}")
+            if not st.checkbox(_md(label), value=group.id not in excluded, key=GROUP_KEY_PREFIX + group.id):
+                unchecked.append(group.id)
+    return unchecked
 
 
 def _show_finish(result: GenerationResult) -> None:
@@ -1551,7 +1665,7 @@ def _reopen(journey_id: str) -> None:
     st.session_state[PICK_KEY] = journey_id
 
 
-def _history_panel() -> None:
+def _history_panel(expanded: bool = True) -> None:
     """Step 1, spec "Memory between visits": the journeys generated in this browser, most recent first. The zip of
     the last run downloads again without generating, a journey read from Marketing Cloud opens again, and loading
     the same export again restores its settings."""
@@ -1559,8 +1673,9 @@ def _history_panel() -> None:
     if not entries:
         return
     connected = current_credentials() is not None
-    with st.container(key="panel-history"):
-        _label("Journey già generati in questo browser")
+    with st.container(key="panel-history"), st.expander(
+            f"**Journey già generati in questo browser** · {len(entries)}", expanded=expanded,
+            icon=":material/history:"):
         for number, entry in enumerate(entries):
             journey = entry.get("journey") or {}
             key = str(journey.get("key"))
