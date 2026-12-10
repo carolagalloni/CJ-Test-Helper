@@ -81,6 +81,10 @@ Il giallo `#E5D352` non si usa mai come colore del testo su bianco: il contrasto
 - Uno stepper orizzontale con i cinque step della spec (il quinto, "Fine", dal 9 dicembre 2026 dice come proseguire): completato (linea Jet), attivo (linea Crimson), da fare (linea `#E1E3EA`).
 - Ogni step è una card a scomparsa. Uno step completato si chiude e mostra nell'intestazione una riga di riepilogo, così l'intero percorso resta visibile in una schermata.
 - Le anteprime dei CSV sono tabelle, una per file in schede separate, senza pulsante di download: il file completo è nello zip.
+- Dentro uno step ogni sezione (prima di importare e trust check, anteprima dei CSV, anteprima del testbook, gruppi di test, download) è un pannello con sfondo `#F6F7FA`, bordo `#E1E3EA` e un'etichetta in maiuscoletto con una barra Jet a sinistra, così le sezioni non si confondono (decisione del 10 dicembre 2026).
+- Il download dello zip è il pulsante primario della vista: grande (56 px di altezza, testo 17 px), in un pannello bianco con bordo in tinta Crimson `#D9AAB7`.
+- Lo step finale "Come proseguire" usa la palette secondaria (teal `#335A66` su `#E8F0F3`), con i passi numerati in cerchi pieni: è l'unico step con questo colore, così si riconosce come la fine del percorso.
+- L'anteprima del testbook è una tabella HTML con il testo che va a capo dentro la cella e un'altezza massima con scorrimento.
 - Una colonna centrale larga al massimo circa 1080 px. Niente sidebar.
 
 ## Testi
@@ -144,5 +148,5 @@ Stessa parola per lo stesso concetto, in tutta l'app e in tutti i file prodotti.
 | How to run (report section) | Come eseguire i test |
 | tester, row (of a CSV) | tester, riga |
 | test group, channel, outcome (of a path) | gruppo di test, canale, esito |
-| memory (saved between visits), memory file | memoria, file di memoria |
+| memory (saved between visits), history of the journeys generated | memoria, journey già generati |
 | validity window, date format | finestra di validità, formato delle date |

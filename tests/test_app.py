@@ -103,22 +103,18 @@ def _html_bodies(at) -> str:
     return "\n".join(element.proto.body for element in at.get("html"))
 
 
-MEMORY_FILE_LABEL = "Carica un file di memoria"
-
-
 def _zip_buttons(at) -> list:
     return [b for b in at.get("download_button") if b.label == app.DOWNLOAD_LABEL]
 
 
 def _uploads(at) -> list:
-    """The uploaders of the export (step 1 also holds the uploader of a memory file)."""
-    return [u for u in at.get("file_uploader") if u.key != app.MEMORY_FILE_KEY]
+    """The uploaders of the export."""
+    return list(at.get("file_uploader"))
 
 
 def _step_content(at) -> list:
     """Everything a step after the upload would show."""
-    cards = [e for e in at.expander if not _plain(e.label).startswith(f"**{app.STEP_UPLOAD}**")
-             and e.label != MEMORY_FILE_LABEL]
+    cards = [e for e in at.expander if not _plain(e.label).startswith(f"**{app.STEP_UPLOAD}**")]
     return (list(at.header) + list(at.subheader) + list(at.get("dataframe")) + list(at.table)
             + list(at.button) + list(at.checkbox) + list(at.number_input) + list(at.text_input)
             + list(at.selectbox) + cards + list(at.get("download_button")))
@@ -151,9 +147,7 @@ def test_page_without_file_shows_the_upload_step_and_no_error():
     assert _card(at, app.STEP_UPLOAD).proto.expanded is True
     uploaders = _uploads(at)
     assert len(uploaders) == 1 and uploaders[0].label == app.UPLOAD_LABEL
-    # Spec, "Memory between visits": a memory file can be loaded in step 1.
-    assert [u.label for u in at.get("file_uploader") if u.key == app.MEMORY_FILE_KEY] == ["File di memoria (JSON)"]
-    assert _captions(at)[0] == app.UPLOAD_NOTE         # visible, says where the file comes from
+    assert _captions(at) == [app.UPLOAD_NOTE]          # visible, says where the file comes from
     (source,) = at.radio                               # both versions are offered, without the APIs by default here
     assert list(source.options) == [app.SOURCE_FILE, app.SOURCE_API] and source.value == app.SOURCE_FILE
     assert not at.error
@@ -620,7 +614,7 @@ def test_result_step_shows_summary_import_previews_download_checks_and_warnings(
               CheckResult("Values respect the schema", False, [f"problem {n}" for n in range(1, 24)])]
     at = AppTest.from_function(_result_page, args=(_stub_result(checks), b"zip bytes")).run(timeout=TIMEOUT)
     assert not at.exception and not at.error and not at.subheader
-    assert _labels(at) == ["Prima di importare", "Trust check", "Anteprima dei CSV", "Anteprima del testbook"]
+    assert _labels(at) == ["Prima di importare", "Trust check", "Anteprima dei CSV", "Anteprima del testbook", "Scarica"]
     text = _markdown(at)
     assert ('<div class="cj-banner failed"><span class="cj-chip">1 di 2</span><span>1 trust check non superato: '
             'leggi i dettagli qui sotto prima di importare.</span></div>') in text
@@ -710,10 +704,13 @@ def test_generate_runs_once_and_the_download_does_not_generate_again(pilot_bytes
     assert not at.exception
     assert len(calls) == 1                     # the download reran the page, not the generation
     assert at.session_state[app.RESULT_KEY] is stored and len(_zip_buttons(at)) == 1
-    # Spec, "Final step" and "Memory between visits": step 5 says what comes next and offers the memory.
+    # Spec, "Final step": step 5 says what comes next; spec, "Memory between visits": the memory is not a download.
     finish = _card(at, app.STEP_FINISH)
     assert finish.proto.expanded is True
-    assert [b.label for b in at.get("download_button")] == [app.DOWNLOAD_LABEL, "Scarica la memoria (JSON)"]
+    assert '<p class="cj-finish-title">Hai finito: i dati di test sono pronti</p>' in _markdown(at)
+    assert [b.label for b in at.get("download_button")] == [app.DOWNLOAD_LABEL]
+    (entry,) = app.memory.entries(at.session_state[app.MEMORY_KEY])
+    assert app.memory.zip_bytes(entry) == stored.zip_bytes
 
 
 @needs_pilot
@@ -823,7 +820,7 @@ def test_generate_on_pilot_then_download_without_generating_again(pilot_bytes, m
 
     # Spec, "Preview of the testbook": how many tests, one per case, before the download.
     assert f"testbook.xlsx contiene {len(result.coverage.cases)} test, uno per caso." in text
-    assert len(at.dataframe) == len(tabs) + 1
+    assert len(at.dataframe) == len(tabs) and '<div class="cj-tb"><table>' in text
     # Spec, "Test groups": one checkbox per group, all selected; regenerating needs a change.
     groups = [c for c in at.checkbox if c.key and c.key.startswith(app.GROUP_KEY_PREFIX)]
     assert len(groups) == len(result.coverage.groups) and all(c.value for c in groups)
@@ -976,19 +973,27 @@ def test_finish_steps_say_what_comes_next():
     assert steps[-1].endswith("per esempio R02: le chiavi già importate non vanno riusate.")
 
 
+def _history(*entries):
+    saved = None
+    for entry in reversed(entries):
+        saved = app.memory.add(saved, entry)
+    return saved
+
+
 @needs_pilot
-def test_the_memory_of_the_same_journey_restores_the_settings(pilot_bytes):
+def test_the_history_of_the_same_journey_restores_the_settings(pilot_bytes):
     from cjhelper import memory
-    saved = memory.build(PILOT_JOURNEY, "a1b5bbd6-0000", "export",
-                         Settings(real_inbox="me@example.com", contacts_per_case=2, window_start_days=-2,
-                                  window_end_days=5, date_format="%d/%m/%Y %H:%M", run_id="R04",
-                                  excluded_groups=("channel:none",)),
-                         {"run_id": "R04", "cases": 20}, datetime(2026, 12, 8, 17, 30))
     key = app.load_summary(pilot_bytes).journey_key
     assert key
-    saved["journey"]["key"] = key
+    entry = memory.build_entry(PILOT_JOURNEY, key, "export",
+                               Settings(real_inbox="me@example.com", contacts_per_case=2, window_start_days=-2,
+                                        window_end_days=5, date_format="%d/%m/%Y %H:%M", run_id="R04",
+                                        excluded_groups=("channel:none",)),
+                               {"run_id": "R04", "cases": 20}, datetime(2026, 12, 8, 17, 30))
+    other = memory.build_entry("Altro", "other-key", "export", Settings(run_id="R09"), {"run_id": "R09"},
+                               datetime(2026, 12, 9, 9, 0))
     at = AppTest.from_function(_render_page, args=(pilot_bytes,))
-    at.session_state[app.MEMORY_KEY] = saved
+    at.session_state[app.MEMORY_KEY] = _history(other, entry)
     at.run(timeout=TIMEOUT)
     assert not at.exception
     labels = app.SETTING_LABELS
@@ -997,35 +1002,45 @@ def test_the_memory_of_the_same_journey_restores_the_settings(pilot_bytes):
     assert _widget(at.number_input, labels["contacts_per_case"]).value == 2
     assert _widget(at.slider, app.WINDOW_LABEL).value == (-2, 5)
     assert _widget(at.selectbox, labels["date_format"]).value == "%d/%m/%Y %H:%M"
-    assert any(c.startswith("Impostazioni ripristinate dalla memoria del 8/12/2026 alle 17:30. L'ultimo run "
-                            "identifier usato era R04: qui è proposto R05.") for c in _captions(at))
+    assert any(c.startswith("Impostazioni ripristinate dall'ultima generazione di questo journey, il 8/12/2026 alle "
+                            "17:30. L'ultimo run identifier usato era R04: qui è proposto R05.") for c in _captions(at))
     digest = hashlib.sha256(pilot_bytes).hexdigest()
     assert at.session_state[app.EXCLUDED_KEY] == (digest, ("channel:none",))
 
 
 @needs_pilot
-def test_a_memory_of_another_journey_changes_nothing(pilot_bytes):
+def test_a_history_without_this_journey_changes_nothing(pilot_bytes):
     from cjhelper import memory
-    saved = memory.build("Altro", "other-key", "export", Settings(run_id="R09"), {"run_id": "R09"},
-                         datetime(2026, 12, 8, 17, 30))
+    other = memory.build_entry("Altro", "other-key", "export", Settings(run_id="R09"), {"run_id": "R09"},
+                               datetime(2026, 12, 8, 17, 30))
     at = AppTest.from_function(_render_page, args=(pilot_bytes,))
-    at.session_state[app.MEMORY_KEY] = saved
+    at.session_state[app.MEMORY_KEY] = _history(other)
     at.run(timeout=TIMEOUT)
     assert _widget(at.text_input, app.SETTING_LABELS["run_id"]).value == "R01"
     assert app.SEED_KEY not in at.session_state
 
 
-def test_step_one_shows_the_saved_memory():
+def test_step_one_lists_the_journeys_generated_in_this_browser():
     from cjhelper import memory
-    saved = memory.build(PILOT_JOURNEY, "k", "export", Settings(run_id="R02", excluded_groups=("channel:sms",)),
-                         {"run_id": "R02", "cases": 31}, datetime(2026, 12, 8, 9, 5))
+    first = memory.build_entry(PILOT_JOURNEY, "k1", "export", Settings(run_id="R02", excluded_groups=("channel:sms",)),
+                               {"run_id": "R02", "cases": 31}, datetime(2026, 12, 8, 9, 5), zip_bytes=b"PK zip",
+                               zip_name="pilot_test_data.zip")
+    second = memory.build_entry("Upsell Gas", "k2", "api", Settings(), {"run_id": "R01", "cases": 4},
+                                datetime(2026, 12, 7, 16, 0), journey_id="abc")
     at = AppTest.from_file(str(APP_FILE))
-    at.session_state[app.MEMORY_KEY] = saved
+    at.session_state[app.MEMORY_KEY] = _history(first, second)
     at.run(timeout=TIMEOUT)
     assert not at.exception
-    assert f"Memoria del 8/12/2026 alle 09:05: {PILOT_JOURNEY} · run R02 · 31 casi · 1 gruppo escluso." in _markdown(at)
-    _widget(at.button, "Dimentica").click().run(timeout=TIMEOUT)
-    assert app.MEMORY_KEY not in at.session_state and at.session_state[app.MEMORY_FORGET_KEY] is True
+    text = _markdown(at)
+    assert "Journey già generati in questo browser" in text
+    assert f"**{PILOT_JOURNEY}**  \ngenerato il 8/12/2026 alle 09:05 · run R02 · 31 casi · 1 gruppo escluso · da export" in text
+    assert "**Upsell Gas**  \ngenerato il 7/12/2026 alle 16:00 · run R01 · 4 casi · da Marketing Cloud" in text
+    # Only the entry with a kept zip downloads it again; without credentials no journey reopens.
+    assert [b.label for b in at.get("download_button")] == ["Scarica di nuovo lo zip"]
+    assert not [b for b in at.button if b.label == "Riapri"]
+    [b for b in at.button if b.label == "Rimuovi"][0].click().run(timeout=TIMEOUT)
+    assert [e["journey"]["key"] for e in app.memory.entries(at.session_state[app.MEMORY_KEY])] == ["k2"]
+    assert app.MEMORY_SAVE_KEY in at.session_state
 
 
 @needs_pilot
@@ -1056,4 +1071,5 @@ def test_generating_again_without_a_group_keeps_the_other_settings(pilot_bytes, 
     assert calls[1].excluded_groups == ("channel:none",) and calls[1].run_id == calls[0].run_id
     # The result of the second generation is shown: the memory saved by the first one restores nothing over it.
     assert len(_zip_buttons(at)) == 1 and _card(at, app.STEP_FINISH).proto.expanded is True
-    assert at.session_state[app.MEMORY_KEY]["excluded_groups"] == ["channel:none"]
+    (entry,) = app.memory.entries(at.session_state[app.MEMORY_KEY])
+    assert entry["excluded_groups"] == ["channel:none"]

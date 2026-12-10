@@ -12,8 +12,9 @@ processed in memory and discarded. The tester goes through four steps on the sam
 Spec, "Page changes, test groups and memory" (9 December 2026), which wins over the lines above: the validity
 window is a range slider and the date format a picklist that also takes a typed format; step 4 previews the
 testbook and lists the test groups, which can be removed by generating again; a fifth step says what comes next;
-a memory (settings, excluded groups, last run) is kept in the browser's local storage and offered as a file,
-never on the server.
+the history of the journeys generated in this browser (settings, excluded groups, last run, the zip of the most
+recent ones) is kept in the browser's local storage, listed in step 1, never offered as a file and never on the
+server (revised on 10 December 2026).
 
 Spec, "Behaviour at the edges": "A file that is not valid JSON, or holds no journey, gives a plain
 error message and nothing else."
@@ -148,13 +149,11 @@ DETECTION_KEY = "cjhelper.detection"   # st.session_state: (file digest, Detecti
 RESULT_KEY = "cjhelper.result"         # st.session_state: StoredRun of the last generation
 PENDING_KEY = "cjhelper.pending"       # st.session_state: (file digest, Settings) from the click to the generation
 EXCLUDED_KEY = "cjhelper.excluded"     # st.session_state: (file digest, excluded group ids) for the next generation
-MEMORY_KEY = "cjhelper.memory"         # st.session_state: the memory read from the browser or a file (dict), or None
+MEMORY_KEY = "cjhelper.memory"         # st.session_state: the history read from the browser (dict), or None
 MEMORY_SAVE_KEY = "cjhelper.memory_save"   # st.session_state: memory text the browser is to store
 MEMORY_FORGET_KEY = "cjhelper.memory_forget"   # st.session_state: True when the browser is to drop its memory
-MEMORY_FILE_KEY = "cjhelper.memory_file"   # the uploader of a memory file
 MEMORY_STORE_KEY = "cjhelper.memory_store"   # the browser storage component
 MEMORY_BROWSER_KEY = "cjhelper.memory_browser"   # the last text read from the browser's storage
-MEMORY_FILE_SEEN_KEY = "cjhelper.memory_file_seen"   # file id of the memory file already read
 SEED_KEY = "cjhelper.seed"             # st.session_state: (file digest, form values, note) restored from the memory
 GROUP_KEY_PREFIX = "cjhelper.group."   # one checkbox per test group
 UPLOAD_KEY = "cjhelper.upload"         # the file uploader
@@ -685,6 +684,15 @@ def testbook_preview(result: GenerationResult) -> tuple[int, list[list[str]]]:
     return len(rows), preview
 
 
+def testbook_table_html(rows: list[list[str]]) -> str:
+    """The testbook preview as a table whose long texts wrap inside their cell (test names and notes do not fit
+    one line), in a box that scrolls when there are many tests."""
+    head = "".join(f'<th class="c{n}">{_html(name)}</th>' for n, name in enumerate(TESTBOOK_PREVIEW_COLUMNS))
+    body = "".join("<tr>" + "".join(f'<td class="c{n}">{_html(cell)}</td>' for n, cell in enumerate(row)) + "</tr>"
+                   for row in rows)
+    return f'<div class="cj-tb"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
+
+
 GROUP_KIND_LABELS = {GROUP_CHANNEL: "Per canale", GROUP_OUTCOME: "Per esito (ultima attività del percorso)"}
 
 
@@ -810,7 +818,7 @@ def main() -> None:
         else:
             st.file_uploader(UPLOAD_LABEL, key=UPLOAD_KEY)
             st.caption(_md(UPLOAD_NOTE))
-        _memory_panel()
+        _history_panel()
     final = render(data)
     if final != phase:
         stepper.html(_stepper_html(final, first))
@@ -902,6 +910,8 @@ def _api_source() -> None:
         else:
             st.session_state[JOURNEYS_KEY] = choices
     by_id = {choice["id"]: choice for choice in choices}
+    if st.session_state.get(PICK_KEY) is not None and st.session_state[PICK_KEY] not in by_id:
+        st.session_state.pop(PICK_KEY)   # a journey of the history that this business unit no longer lists
     picked = st.selectbox(f"{JOURNEY_LABEL} {current_credentials().account_id}", list(by_id), index=None,
                           key=PICK_KEY, placeholder=JOURNEY_PLACEHOLDER,
                           format_func=lambda journey_id: journey_label(by_id.get(journey_id, {"id": journey_id})))
@@ -1023,7 +1033,8 @@ def render_result(result: GenerationResult, zip_bytes: bytes, before_download=No
     for note in summary_notes(result):
         st.caption(_md(note))
 
-    left, right = st.columns([1.1, 0.9], gap="large")
+    panel = st.container(key="panel-import")
+    left, right = panel.columns([1.1, 0.9], gap="large")
     with left:
         _label("Prima di importare")
         st.markdown("\n".join(f"{n}. {_md(_one_line(note))}" for n, note in enumerate(import_notes(result), 1)))
@@ -1041,33 +1052,30 @@ def render_result(result: GenerationResult, zip_bytes: bytes, before_download=No
         if lines:
             checks_box.markdown("\n".join(lines))
 
-    _label("Anteprima dei CSV")
-    names = preview_files(result)
-    with st.container(key="previews"):
-        for tab, name in zip(st.tabs(names), names):
-            with tab:
-                header, rows, total = csv_table(result.files[name])
-                st.dataframe(_frame(header, rows), hide_index=True)
-                shown = f"Prime {len(rows)} di {total} righe" if total > len(rows) else _count(total, "riga", "righe")
-                st.caption(f"{shown} · {_count(len(header), 'colonna', 'colonne')}. Il file completo è nello zip.")
+    with st.container(key="panel-csv"):
+        _label("Anteprima dei CSV")
+        _csv_previews(result)
 
     count, rows = testbook_preview(result)
     if count:   # spec, "Preview of the testbook"
-        _label("Anteprima del testbook")
-        st.markdown(_md(f"{outputs.TESTBOOK_FILE} contiene {_count(count, 'test', 'test')}, uno per caso."))
-        if rows:
-            with st.container(key="testbook"):
-                st.dataframe(_frame(list(TESTBOOK_PREVIEW_COLUMNS), rows), hide_index=True)
+        with st.container(key="panel-testbook"):
+            _label("Anteprima del testbook")
+            st.markdown(_md(f"{outputs.TESTBOOK_FILE} contiene {_count(count, 'test', 'test')}, uno per caso."))
+            if rows:
+                st.markdown(testbook_table_html(rows), unsafe_allow_html=True)
 
     if before_download is not None:
-        before_download()
+        with st.container(key="panel-groups"):
+            before_download()
 
     file_name = zip_file_name(result.package.journey.name)
-    with st.container(horizontal=True, vertical_alignment="center", gap="medium"):
-        st.download_button(DOWNLOAD_LABEL, data=zip_bytes, file_name=file_name, mime="application/zip",
-                           type="primary")
+    with st.container(key="panel-download"):
+        _label("Scarica")
+        with st.container(key="zip-download"):
+            st.download_button(DOWNLOAD_LABEL, data=zip_bytes, file_name=file_name, mime="application/zip",
+                               type="primary", icon=":material/download:")
         st.markdown(_md(f"{file_name} contiene {len(result.files)} file:"))
-    st.markdown("\n".join(f"- {_md(_one_line(line))}" for line in download_lines(result)))
+        st.markdown("\n".join(f"- {_md(_one_line(line))}" for line in download_lines(result)))
 
     warnings, left_out = generation_warnings(result)
     if warnings:
@@ -1077,6 +1085,17 @@ def render_result(result: GenerationResult, zip_bytes: bytes, before_download=No
                 st.caption(_md(f"{outputs.REPORT_FILE} elenca le attività coinvolte."))
     else:
         st.caption("Nessun warning dalla generazione.")
+
+
+def _csv_previews(result: GenerationResult) -> None:
+    names = preview_files(result)
+    with st.container(key="previews"):
+        for tab, name in zip(st.tabs(names), names):
+            with tab:
+                header, rows, total = csv_table(result.files[name])
+                st.dataframe(_frame(header, rows), hide_index=True)
+                shown = f"Prime {len(rows)} di {total} righe" if total > len(rows) else _count(total, "riga", "righe")
+                st.caption(f"{shown} · {_count(len(header), 'colonna', 'colonne')}. Il file completo è nello zip.")
 
 
 def _phase(data: Optional[bytes]) -> str:
@@ -1322,7 +1341,7 @@ def _generate(data: bytes, digest: str, settings: Settings) -> None:
             result = pipeline.generate(data, settings)
             zip_bytes = outputs.build_zip(result.files)
         stored = StoredRun(digest, settings, result=result, zip_bytes=zip_bytes)
-        _remember(result)
+        _remember(result, zip_bytes)
     except Exception as error:   # one plain sentence on the page, the details in a closed expander
         LOG.exception("The generation failed")
         stored = StoredRun(digest, settings, error=UNEXPECTED_GENERATION, details=technical_details(error))
@@ -1387,33 +1406,30 @@ def _groups_picker(result: GenerationResult, digest: str, settings: Settings, ru
 
 
 def _show_finish(result: GenerationResult) -> None:
-    """Spec, "Final step": the work in the page is finished, and what comes next."""
-    st.markdown(f'<div class="cj-banner"><span class="cj-chip">Fatto</span><span>'
-                f'{_html("Il lavoro nella pagina è finito: i dati di test sono pronti da importare.")}</span></div>',
-                unsafe_allow_html=True)
-    _label("Come proseguire")
-    st.markdown("\n".join(f"{n}. {_md(_one_line(step))}" for n, step in enumerate(finish_steps(result), 1)))
-    saved = st.session_state.get(MEMORY_KEY)
-    _label("Memoria")
-    st.caption("Le impostazioni e i gruppi esclusi sono salvati in questo browser: quando torni e carichi lo stesso "
-               "journey vengono ripristinati. Per usarli su un altro computer scarica il file di memoria e caricalo "
-               "nello step 1.")
-    if saved:
-        st.download_button("Scarica la memoria (JSON)", data=memory.dumps(saved).encode("utf-8"),
-                           file_name=memory.file_name(saved), mime="application/json", key="cjhelper.memory_download")
+    """Spec, "Final step": the work in the page is finished, and what comes next, set apart from step 4."""
+    steps = "".join(f"<li>{_html(_one_line(step))}</li>" for step in finish_steps(result))
+    st.markdown(f'<div class="cj-finish"><p class="cj-finish-title">Hai finito: i dati di test sono pronti</p>'
+                f'<p class="cj-finish-sub">Il lavoro nella pagina è concluso. Da qui si prosegue in Marketing Cloud, '
+                f'in questo ordine.</p><ol class="cj-next">{steps}</ol></div>', unsafe_allow_html=True)
+    st.caption("Questo journey resta nell'elenco dei journey già generati, nello step 1 di questo browser: quando "
+               "torni puoi scaricare di nuovo lo zip o ripartire dalle stesse impostazioni.")
 
 
-def _remember(result: GenerationResult) -> None:
-    """After a generation: the memory to keep in the browser and to offer as a file."""
-    source = "api" if (getattr(result.package, "source", None) or {}).get("type") == "api" else "export"
+def _remember(result: GenerationResult, zip_bytes: bytes = b"") -> None:
+    """After a generation: the journey joins the history kept in the browser, with its settings and its zip."""
+    journey_key = getattr(result.package.journey, "key", "") or ""
+    if not journey_key:
+        return   # without a journey key the entry could not be matched again
+    source_info = getattr(result.package, "source", None) or {}
+    source = "api" if source_info.get("type") == "api" else "export"
     stats = result.coverage.stats
     last_run = {"run_id": result.settings.run_id, "generated_at": result.generation_time.strftime("%Y-%m-%dT%H:%M"),
                 "scenarios": stats.get("scenarios", 0), "cases": stats.get("cases", 0),
                 "contacts": stats.get("contacts", 0), "checks_passed": all(c.passed for c in result.checks)}
-    if not getattr(result.package.journey, "key", ""):
-        return   # without a journey key a memory could not be matched again
-    saved = memory.build(result.package.journey.name, getattr(result.package.journey, "key", "") or "", source,
-                         result.settings, last_run, datetime.now())
+    entry = memory.build_entry(result.package.journey.name, journey_key, source, result.settings, last_run,
+                               datetime.now(), journey_id=source_info.get("journeyId") if source == "api" else None,
+                               zip_bytes=zip_bytes or None, zip_name=zip_file_name(result.package.journey.name))
+    saved = memory.add(st.session_state.get(MEMORY_KEY), entry)
     st.session_state[MEMORY_KEY] = saved
     st.session_state[MEMORY_SAVE_KEY] = memory.dumps(saved)
 
@@ -1438,8 +1454,8 @@ def _seed_from_memory(digest: str, summary: DetectionSummary) -> None:
     stored = st.session_state.get(RESULT_KEY)
     if stored is not None and stored.digest == digest:
         return
-    saved = st.session_state.get(MEMORY_KEY)
-    if not memory.matches(saved, summary.journey_key):
+    saved = memory.find(st.session_state.get(MEMORY_KEY), summary.journey_key)
+    if saved is None:
         return
     defaults = default_form_values(summary.activation_field, summary.entry_kind)
     values = memory.form_values(saved, defaults, summary.activation_choices)
@@ -1448,7 +1464,7 @@ def _seed_from_memory(digest: str, summary: DetectionSummary) -> None:
     previous = str((saved.get("last_run") or {}).get("run_id") or values.get("run_id") or "")
     values["run_id"] = memory.next_run_id(previous) if previous else values["run_id"]
     excluded = memory.excluded_groups(saved)
-    note = f"Impostazioni ripristinate dalla memoria del {memory.saved_at_text(saved)}."
+    note = f"Impostazioni ripristinate dall'ultima generazione di questo journey, il {memory.saved_at_text(saved)}."
     if previous:
         note += f" L'ultimo run identifier usato era {previous}: qui è proposto {values['run_id']}."
     if excluded:
@@ -1514,45 +1530,60 @@ def _browser_memory() -> None:
             st.rerun()   # step 1 shows it, and the settings of the same journey are restored
 
 
-def _memory_panel() -> None:
-    """Step 1: the saved memory in one line, how it is used, and the upload of a memory file."""
-    saved = st.session_state.get(MEMORY_KEY)
-    if saved:
-        journey = (saved.get("journey") or {}).get("name") or "journey senza nome"
-        run = saved.get("last_run") or {}
-        parts = [f"Memoria del {memory.saved_at_text(saved)}: {journey}"]
-        if run.get("run_id"):
-            parts.append(f"run {run['run_id']}")
-        if run.get("cases") is not None:
-            parts.append(_count(int(run.get("cases") or 0), "caso", "casi"))
-        excluded = memory.excluded_groups(saved)
-        if excluded:
-            parts.append(f"{_count(len(excluded), 'gruppo escluso', 'gruppi esclusi')}")
-        with st.container(horizontal=True, vertical_alignment="center", gap="medium", key="memory-line"):
-            st.markdown(_md(" · ".join(parts) + "."))
-            if st.button("Dimentica", key="cjhelper.memory_forget_button"):
-                st.session_state.pop(MEMORY_KEY, None)
-                st.session_state.pop(MEMORY_SAVE_KEY, None)
-                st.session_state[MEMORY_FORGET_KEY] = True
-                st.rerun()
-        st.caption("Carica lo stesso export, o scegli lo stesso journey, e le impostazioni vengono ripristinate.")
-    with st.expander("Carica un file di memoria"):
-        upload = st.file_uploader("File di memoria (JSON)", type=["json"], key=MEMORY_FILE_KEY,
-                                  label_visibility="collapsed")
-        st.caption("Il file che la pagina offre nell'ultimo step, per riprendere il lavoro su un altro browser o "
-                   "computer. Contiene solo impostazioni e gruppi esclusi, mai credenziali o dati.")
-        if upload is not None and st.session_state.get(MEMORY_FILE_SEEN_KEY) != upload.file_id:
-            st.session_state[MEMORY_FILE_SEEN_KEY] = upload.file_id
-            try:
-                saved = memory.loads(upload.getvalue())
-            except memory.InvalidMemory as error:
-                st.error(_md(f"{error} Scegli il file di memoria scaricato dalla pagina."))
-                return
-            st.session_state[MEMORY_KEY] = saved
-            st.session_state[MEMORY_SAVE_KEY] = memory.dumps(saved)
-            st.session_state.pop(SEED_KEY, None)   # restore again from this file
-            st.session_state.pop(RESULT_KEY, None)
-            st.rerun()
+def history_line(entry: Mapping[str, Any]) -> str:
+    """One journey of the history in words: when, run, cases, excluded groups and source."""
+    run = entry.get("last_run") or {}
+    parts = [f"generato il {memory.saved_at_text(entry)}"]
+    if run.get("run_id"):
+        parts.append(f"run {run['run_id']}")
+    if run.get("cases") is not None:
+        parts.append(_count(int(run.get("cases") or 0), "caso", "casi"))
+    excluded = memory.excluded_groups(entry)
+    if excluded:
+        parts.append(_count(len(excluded), "gruppo escluso", "gruppi esclusi"))
+    parts.append("da Marketing Cloud" if (entry.get("journey") or {}).get("source") == "api" else "da export")
+    return " · ".join(parts)
+
+
+def _reopen(journey_id: str) -> None:
+    """Callback of Riapri: before the page runs, pick the journey in the list of Marketing Cloud."""
+    st.session_state[SOURCE_KEY] = SOURCE_API
+    st.session_state[PICK_KEY] = journey_id
+
+
+def _history_panel() -> None:
+    """Step 1, spec "Memory between visits": the journeys generated in this browser, most recent first. The zip of
+    the last run downloads again without generating, a journey read from Marketing Cloud opens again, and loading
+    the same export again restores its settings."""
+    entries = memory.entries(st.session_state.get(MEMORY_KEY))
+    if not entries:
+        return
+    connected = current_credentials() is not None
+    with st.container(key="panel-history"):
+        _label("Journey già generati in questo browser")
+        for number, entry in enumerate(entries):
+            journey = entry.get("journey") or {}
+            key = str(journey.get("key"))
+            with st.container(horizontal=True, vertical_alignment="center", gap="small", key=f"history-{number}"):
+                st.markdown(f"**{_md(str(journey.get('name') or 'journey senza nome'))}**  \n"
+                            f"{_md(history_line(entry))}")
+                cached = memory.zip_bytes(entry)
+                if cached:
+                    st.download_button("Scarica di nuovo lo zip", data=cached,
+                                       file_name=str(entry.get("zip_name") or "test_data.zip"),
+                                       mime="application/zip", key=f"cjhelper.history_zip.{number}",
+                                       icon=":material/download:", on_click="ignore")
+                if journey.get("source") == "api" and journey.get("id") and connected:
+                    st.button("Riapri", key=f"cjhelper.history_open.{number}", on_click=_reopen,
+                              args=(str(journey["id"]),))
+                if st.button("Rimuovi", key=f"cjhelper.history_remove.{number}", type="tertiary"):
+                    saved = memory.remove(st.session_state.get(MEMORY_KEY), key)
+                    st.session_state[MEMORY_KEY] = saved
+                    st.session_state[MEMORY_SAVE_KEY] = memory.dumps(saved)
+                    st.rerun()
+        st.caption("Restano solo in questo browser, senza export né credenziali. Carica di nuovo lo stesso export, "
+                   "o riapri il journey da Marketing Cloud, e le impostazioni dell'ultima generazione vengono "
+                   f"ripristinate. Lo zip resta per i {memory.MAX_ZIPS} journey più recenti.")
 
 
 # ---------------------------------------------------------------------------

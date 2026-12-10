@@ -673,11 +673,25 @@ identifier for a new attempt).
 
 ### Memory between visits
 
-- After each generation the page saves a memory in JSON in the tester's browser (local storage of the page's
-  origin) and offers it as a file to download. It holds: the journey (name, key, source), the settings used,
-  the excluded groups and a summary of the last run (run identifier, time, counts).
-- It never holds the export, the generated files or Marketing Cloud credentials.
-- When the tester comes back, step 1 shows the saved memory. Loading the same journey (by key) restores its
-  settings and excluded groups; a memory file can be loaded instead, on another browser or computer. The page
-  suggests the next run identifier, because each generation needs a new one.
-- The memory lives on the tester's computer only: nothing is stored on the server, which is shared by the team.
+Revised by the user on 10 December 2026: the memory is not a file to download or to load; it stays behind the
+page, and on coming back the tester sees the journeys already generated in the same browser.
+
+- After each generation the page adds the journey to a history kept in the tester's browser (local storage of the
+  page's origin), most recent first, one entry per journey (by key), at most 10 journeys. An entry holds the journey
+  (name, key, source, and its Marketing Cloud id when it was read through the APIs), the settings used, the
+  excluded groups, a summary of the last run (run identifier, time, counts) and, for the 5 most recent journeys,
+  the zip of that run, unless it is too large for the browser.
+- It never holds the export or Marketing Cloud credentials, and it is neither offered as a file nor loaded from one.
+- When the tester comes back, step 1 lists the journeys of the history. The kept zip downloads again without
+  generating; a journey read from Marketing Cloud opens again; an entry can be removed. Loading a journey of the
+  history again (same key) restores its settings and excluded groups, and the page suggests the next run
+  identifier, because each generation needs a new one.
+- Nothing is stored on the server: on Streamlit Community Cloud its disk is shared by the team and is wiped at
+  every restart and every publication, so a server-side memory would not survive to the next day.
+- Browser storage needs Streamlit 1.51 or later.
+
+### Look of the page (10 December 2026)
+
+The sections of a step are set apart: each is a tinted panel with its own heading; the download is a large button
+in its own panel; the final step is highlighted in the secondary palette with large numbered steps; the testbook
+preview wraps long texts inside their cells.

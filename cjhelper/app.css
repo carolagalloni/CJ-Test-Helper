@@ -54,8 +54,8 @@ header[data-testid="stHeader"] { background: transparent; }
 [data-testid="stExpanderDetails"] [data-testid="stExpander"] > details > summary p { font-weight: 600; font-size: 13px; color: var(--cj-jet); }
 [data-testid="stExpanderDetails"] [data-testid="stExpander"] [data-testid="stExpanderDetails"] { padding: 0 0 8px; }
 
-/* Section labels inside a card. */
-.cj-label { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--cj-grey-1); margin: 0 0 6px; }
+/* Section labels inside a card: a Jet bar on the left, so that each section starts visibly. */
+.cj-label { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--cj-jet); margin: 2px 0 10px; padding-left: 10px; border-left: 3px solid var(--cj-jet); line-height: 1.3; }
 
 /* Static tables (st.markdown). */
 [data-testid="stMarkdownContainer"] table { border-collapse: collapse; width: 100%; font-size: 12.5px; margin: 0; }
@@ -88,6 +88,50 @@ header[data-testid="stHeader"] { background: transparent; }
   [class*="st-key-card-"] [data-testid="stExpander"] > details > summary strong { min-width: 0; }
   [class*="st-key-card-"] [data-testid="stExpanderDetails"] { padding-left: 20px; }
 }
+
+
+/* Cards apart from one another: space between them, a light shadow, a tinted header on completed steps. */
+[class*="st-key-card-"] { margin-bottom: 6px; }
+[class*="st-key-card-"] [data-testid="stExpander"] > details { box-shadow: 0 1px 3px rgba(51, 51, 51, 0.07); }
+[class*="st-key-card-"][class*="-done"] [data-testid="stExpander"] > details > summary { background: var(--cj-tint); }
+[class*="st-key-card-"][class*="-now"] [data-testid="stExpander"] > details { border-width: 2px; }
+
+/* Panels: each section of a step in its own tinted box, so that sections do not run into each other. */
+[class*="st-key-panel-"] { background: var(--cj-tint); border: 1px solid var(--cj-grey-3); border-radius: 6px; padding: 16px 18px 14px; margin-top: 10px; }
+[class*="st-key-panel-"] [data-testid="stMarkdownContainer"] th { background: #EBEDF3; }
+[class*="st-key-panel-"] [data-testid="stMarkdownContainer"] td { background: #fff; }
+[class*="st-key-panel-"] [data-testid="stTabs"] { background: #fff; border-radius: 4px; padding: 4px 10px 8px; }
+
+/* The download: white box with a Crimson tint border, and a large button, the action the whole step leads to. */
+.st-key-panel-download { background: #fff; border: 2px solid #D9AAB7; }
+.st-key-zip-download button { min-height: 56px; padding: 0 40px; border-radius: 6px; }
+.st-key-zip-download button p { font-size: 17px; font-weight: 600; letter-spacing: .02em; }
+.st-key-zip-download button [data-testid="stIconMaterial"] { font-size: 1.5rem; }
+
+/* Testbook preview: long test names and notes wrap inside their cell; the box scrolls past about ten tests. */
+.cj-tb { max-height: 480px; overflow: auto; border: 1px solid var(--cj-grey-3); border-radius: 4px; background: #fff; }
+.cj-tb table { table-layout: fixed; width: 100%; }
+.cj-tb th { position: sticky; top: 0; z-index: 1; text-align: left; }
+.cj-tb td { white-space: normal; overflow-wrap: anywhere; vertical-align: top; line-height: 1.45; }
+.cj-tb .c0 { width: 52px; }
+.cj-tb .c1 { width: 46%; }
+.cj-tb .c2 { width: 82px; text-align: right; }
+
+/* Final step: set apart from the others in the secondary palette (teal), with large numbered steps. */
+.st-key-card-finish-now [data-testid="stExpander"] > details { border: 2px solid var(--cj-teal); }
+.st-key-card-finish-now [data-testid="stExpander"] > details > summary { background: var(--cj-teal-bg); }
+.st-key-card-finish-now [data-testid="stExpander"] > details > summary strong,
+.st-key-card-finish-now [data-testid="stExpander"] > details > summary [data-testid="stIconMaterial"] { color: var(--cj-teal); }
+.cj-finish { background: var(--cj-teal-bg); border-left: 5px solid var(--cj-teal); border-radius: 6px; padding: 20px 24px 10px; margin: 6px 0 10px; }
+.cj-finish .cj-finish-title { font-size: 19px; font-weight: 600; color: var(--cj-teal); margin: 0 0 4px; }
+.cj-finish .cj-finish-sub { font-size: 13.5px; color: var(--cj-jet); margin: 0 0 14px; }
+.cj-next { list-style: none; counter-reset: cj-step; padding: 0; margin: 0; }
+.cj-next li { counter-increment: cj-step; position: relative; padding: 4px 0 12px 46px; font-size: 14px; line-height: 1.5; color: var(--cj-jet); }
+.cj-next li::before { content: counter(cj-step); position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%; background: var(--cj-teal); color: #fff; font-weight: 600; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+
+/* History of the journeys generated in this browser: one row each, separated by a rule. */
+[class*="st-key-history-"] { border-bottom: 1px solid var(--cj-grey-3); padding: 6px 0 8px; }
+[class*="st-key-history-"] [data-testid="stMarkdownContainer"] p { font-size: 13px; margin: 0; }
 
 /* The browser storage of the memory has nothing to show. */
 .st-key-memory-store { display: none; }
