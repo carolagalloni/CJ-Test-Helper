@@ -132,7 +132,8 @@ LISTING_TEXT = "Lettura dell'elenco dei journey da Marketing Cloud."
 READING_TEXT = "Lettura del journey da Marketing Cloud."
 UPLOAD_LABEL = "Export del package (JSON)"
 UPLOAD_NOTE = ("Il file JSON che Package Manager esporta per il journey. Viene letto in memoria e poi scartato: "
-               "non viene salvato. Nel browser restano solo le impostazioni dell'ultima generazione.")
+               "non viene salvato. In questo browser restano solo l'elenco dei journey già generati, con le loro "
+               "impostazioni e gli zip più recenti.")
 GENERATE_LABEL = "Genera"
 GENERATE_NOTE = "La generazione può richiedere circa un minuto. Il risultato compare qui sotto al termine."
 SPINNER_TEXT = "Generazione dei dati di test in corso. Può richiedere circa un minuto."
@@ -1525,8 +1526,8 @@ def _show_finish(result: GenerationResult) -> None:
     st.markdown(f'<div class="cj-finish"><p class="cj-finish-title">Hai finito: i dati di test sono pronti</p>'
                 f'<p class="cj-finish-sub">Il lavoro nella pagina è concluso. Da qui si prosegue in Marketing Cloud, '
                 f'in questo ordine.</p><ol class="cj-next">{steps}</ol></div>', unsafe_allow_html=True)
-    st.caption("Questo journey resta nell'elenco dei journey già generati, nello step 1 di questo browser: quando "
-               "torni puoi scaricare di nuovo lo zip o ripartire dalle stesse impostazioni.")
+    st.caption("Questo journey resta nell'elenco dei journey già generati in questo browser, in cima alla pagina: "
+               "quando torni puoi scaricare di nuovo lo zip o ripartire dalle stesse impostazioni.")
 
 
 def _remember(result: GenerationResult, zip_bytes: bytes = b"") -> None:
