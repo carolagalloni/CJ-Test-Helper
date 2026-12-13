@@ -94,3 +94,53 @@ def test_next_run_identifier(run_id, following):
 
 def test_saved_date_in_words():
     assert memory.saved_at_text(_entry()) == "9/12/2026 alle 17:30"
+
+
+# ---------------------------------------------------------------------------
+# The saved format must stay readable: the testers' browsers hold memories written by earlier versions of the page.
+# These texts are frozen copies of what the page saved; never edit them to make a change pass.
+# ---------------------------------------------------------------------------
+
+SAVED_V2 = (
+    '{"kind":"cjhelper-memory","version":2,"journeys":[{"journey":{"name":"CJ_DEMO_Rinnovo",'
+    '"key":"6e4d2c1a-demo","source":"export","id":null},"saved_at":"2026-12-10T17:14",'
+    '"settings":{"contacts_per_case":3,"contacts_per_random_case":50,"window_start_days":-6,"window_end_days":31,'
+    '"wait_offset_hours":0,"wait_offset_before_engagement_hours":24,"min_validity_days":1,'
+    '"real_inbox":"nome@dominio.it","real_phone":"","fake_phone":"333333333333","run_id":"R04",'
+    '"date_format":"%Y-%m-%d %H:%M","one_active_scenario":false,"case_insensitive_text":false,'
+    '"activation_field":null},"excluded_groups":["field:DE_DEMO_Campagna.OffertaSconto=False"],'
+    '"last_run":{"run_id":"R04","generated_at":"2026-12-10T17:14","scenarios":2,"cases":13,"contacts":180,'
+    '"checks_passed":true},"zip_name":"CJ_DEMO_Rinnovo_test_data.zip","zip":"UEsDBA=="}]}'
+)
+
+SAVED_V1 = (
+    '{"kind": "cjhelper-memory", "version": 1, "saved_at": "2026-12-09T18:40",'
+    ' "journey": {"name": "CJ_SkYDE_NCRM_Demo_final", "key": "255ab106-ac38-bb64-8e46-bfec2ab8e208", "source": "export"},'
+    ' "settings": {"run_id": "R01", "real_inbox": "tester@example.com", "contacts_per_case": 3},'
+    ' "excluded_groups": ["channel:none"], "last_run": {"run_id": "R01", "cases": 21}}'
+)
+
+
+def test_a_memory_saved_by_the_page_on_10_december_still_restores_the_same_settings():
+    entry = memory.find(memory.loads(SAVED_V2), "6e4d2c1a-demo")
+    assert entry is not None and memory.saved_at_text(entry) == "10/12/2026 alle 17:14"
+    defaults = {"contacts_per_case": 3, "window_start_days": -1, "window_end_days": 7, "run_id": "R01",
+                "real_inbox": "", "activation_field": None, "one_active_scenario": False}
+    values = memory.form_values(entry, defaults, [])
+    assert (values["window_start_days"], values["window_end_days"], values["real_inbox"]) == (-6, 31, "nome@dominio.it")
+    assert memory.excluded_groups(entry) == ("field:DE_DEMO_Campagna.OffertaSconto=False",)
+    assert memory.next_run_id(entry["last_run"]["run_id"]) == "R05"
+    assert memory.zip_bytes(entry) == b"PK\x03\x04"
+
+
+def test_a_memory_of_the_first_format_still_loads():
+    entry = memory.find(memory.loads(SAVED_V1), "255ab106-ac38-bb64-8e46-bfec2ab8e208")
+    assert entry is not None and memory.excluded_groups(entry) == ("channel:none",)
+    assert memory.form_values(entry, {"run_id": "R01", "real_inbox": ""}, [])["real_inbox"] == "tester@example.com"
+    assert memory.zip_bytes(entry) is None
+
+
+def test_the_page_and_the_memory_use_the_same_browser_key():
+    from cjhelper import app
+    assert memory.STORAGE_KEY == "cjhelper.memory"
+    assert f'const KEY = "{memory.STORAGE_KEY}";' in app._MEMORY_JS

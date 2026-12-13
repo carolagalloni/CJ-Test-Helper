@@ -1,17 +1,18 @@
-# CJ Test Helper v1.0: manuale d'uso
+# CJ Test Helper: manuale d'uso
 
-Versione 1.0, senza connessione a Salesforce. Dicembre 2026.
+Versione 2.1, 10 dicembre 2026. È la stessa guida del manuale in Word (`docs/consegna/CJ_Test_Helper_Manuale_d_uso.docx`),
+più la riga di comando; il file conserva il nome della versione 1.0, in cui è nato.
 
 Il manuale è per chi prepara ed esegue i test di un customer journey: come generare i dati, come importarli, come
 eseguire i test e come leggere i risultati. Il funzionamento interno è descritto in `docs/v1/disegno-soluzione.md`.
 
 ## 1. Cosa fa e cosa non fa
 
-**Fa**: dato l'export di Package Manager di un journey, produce i dati di test fittizi per tutte le data extension
-che il journey legge, con chiavi coerenti, il piano degli scenari, il report di coverage e il testbook con l'esito
+**Fa**: dato l'export di Package Manager di un journey, o il journey letto dalle API di Marketing Cloud in sola lettura, produce i dati di test fittizi per tutte le data extension
+che il journey legge, con chiavi coerenti, il report di coverage (con gli scenari in ordine di esecuzione) e il testbook con l'esito
 atteso di ogni test. Prima di consegnare i file li ricontrolla (trust check).
 
-**Non fa**: non si collega a Salesforce. Import dei CSV, attivazione del journey, azioni manuali e raccolta delle
+**Non fa**: non scrive nulla in Salesforce. Import dei CSV, attivazione del journey, azioni manuali e raccolta delle
 evidenze restano a carico del tester.
 
 ## 2. Prima di iniziare
@@ -41,17 +42,23 @@ In alternativa si avvia in locale dalla cartella del repository:
 streamlit run cjhelper/app.py
 ```
 
-La pagina guida in quattro passi:
+La pagina guida in cinque passi:
 
-1. **Carica l'export**: scegli il file JSON prodotto da Package Manager.
+1. **Carica l'export** ("Senza API") o **scegli il journey** dall'elenco della business unit ("Con le API", con le
+   credenziali dell'Installed Package, che restano solo nella sessione del browser).
 2. **Verifica il rilevamento**: nome del journey, attività per tipo, data extension con il loro ruolo, warning
    sull'export. Se qualcosa non torna (un journey sbagliato, una tabella mancante) fermati qui.
-3. **Valori modificabili**: inbox reale, numero reale, contatti per caso, run identifier e le altre impostazioni
-   (tabella 3.3). Ogni impostazione ha un default.
-4. **Genera e scarica**: premi Genera (può richiedere circa un minuto), guarda il riepilogo, i trust check e
-   l'anteprima dei CSV, poi scarica lo zip.
+3. **Imposta i valori**: inbox reale e run identifier in vista; le altre impostazioni in "Altre impostazioni"
+   (tabella 3.3). Ogni impostazione ha un default. Nella sezione Date compaiono solo le impostazioni che il journey
+   usa, con i nomi dei suoi campi.
+4. **Genera e scarica**: premi Genera (circa un minuto), controlla i trust check, i conteggi e "Prima di importare",
+   guarda l'anteprima dei CSV e del testbook (quanti test, uno per caso), togli se vuoi dei gruppi di test (3.4) e
+   premi **Scarica lo zip**.
+5. **Come proseguire**: il passo finale dice che il lavoro nella pagina è finito ed elenca cosa fare in Marketing
+   Cloud.
 
-Il file caricato viene elaborato in memoria e non viene salvato.
+Il file caricato viene elaborato in memoria e non viene salvato. Il browser ricorda soltanto i **journey già
+generati** (3.5).
 
 ### 3.2 Dalla riga di comando
 
@@ -85,25 +92,54 @@ lettura (file non JSON, nessun journey): non viene scritto nulla.
 | Inbox reale | Vuota | Sempre, se ci sono engagement split da verificare |
 | Numero di telefono reale | Vuoto | Sempre, se ci sono SMS da verificare |
 | Numero di telefono fittizio | `333333333333` | Se il formato del campo lo rifiuta |
-| Finestra di validità | Da ieri a 7 giorni dopo | Se la campagna ha finestre diverse |
-| Offset della data di wait | 0 ore | Per far durare i wait by attribute |
-| Offset prima di un engagement split | 24 ore | Per avere più o meno tempo per l'open o il click |
-| Validità minima dei dati | 1 giorno | Se l'attivazione avverrà più tardi |
-| Formato delle date | `YYYY-MM-DD HH:MM` | Se l'import della BU richiede un altro formato |
+| Date di validità | Da ieri a tra 7 giorni | Compare solo se la entry query filtra un intervallo di date (sul pilota `START_DATE` e `END_DATE`). Conta solo se i contatti entrano tramite l'automation: con l'import diretto la entry query non viene eseguita |
+| Quando finiscono i wait by attribute | 0 ore (subito) | Compare se il journey ha wait by attribute: il journey indica il campo, la data è un dato di test. Aumentala per far durare il wait |
+| Tempo per aprire l'email prima di un engagement split | 24 ore | Compare se dopo il wait c'è un engagement split: più o meno tempo per l'open o il click |
+| Margine per attivare in ritardo | 1 giorno | Compare solo se il journey confronta date con Today: per poter attivare più tardi; il report dà la scadenza |
+| Formato delle date | `YYYY-MM-DD HH:MM` | Se l'import della BU richiede un altro formato: dall'elenco o scritto a mano (`DD/MM/YYYY HH:MM`) |
 | Un solo scenario attivo | Attivo se c'è un campo di attivazione | Per eseguire tutti gli scenari insieme |
 | Campo di attivazione | Suggerito dalla entry query | Se il suggerimento è sbagliato |
 | Run identifier | `R01` | **A ogni nuova generazione** (`R02`, `R03`, ...) |
 | Confronti senza maiuscole e minuscole | Disattivato | Vedi 7.1 |
 
+Nel report le impostazioni usate compaiono con i nomi tecnici (per esempio "Offset della data di wait" per "Quando
+finiscono i wait by attribute").
+
+### 3.4 Togliere dei test: i gruppi
+
+Dopo la generazione la pagina raggruppa i casi; togli la spunta ai gruppi da non testare e premi "Genera di nuovo con
+i gruppi scelti":
+
+- **per valore di un campo dello scenario**: scegli un campo e togli dei valori; sul pilota, con `CHANNEL1` togli
+  per esempio tutti gli scenari con canale SMS;
+- **per canale di invio**: Email, SMS o Nessun invio, secondo gli invii lungo il percorso;
+- **per esito**: l'ultima attività del percorso.
+
+Prima di generare la pagina dice quanti casi e contatti restano. I casi tolti escono dai CSV e dal testbook; i branch
+che coprivano risultano non coperti nel report, con il motivo "escluso dal tester". I gruppi sono calcolati con
+regole fisse, senza intelligenza artificiale.
+
+### 3.5 Tornare sulla pagina: i journey già generati
+
+Il browser ricorda gli ultimi 10 journey generati (data, run identifier, casi, gruppi esclusi, sorgente), in un
+pannello sopra i passi:
+
+- **Scarica di nuovo lo zip**: riscarica i file dell'ultima generazione senza rigenerare; resta per i 5 journey più
+  recenti.
+- **Riapri**: per un journey letto con le API, lo riapre dall'elenco di Marketing Cloud.
+- **Rimuovi**: toglie il journey dall'elenco.
+
+Caricando di nuovo lo stesso journey le impostazioni dell'ultima generazione vengono ripristinate e il run identifier
+proposto è il successivo. L'elenco resta solo in quel browser; niente export, credenziali o dati sul server.
 ## 4. I file prodotti
 
-Lo zip `test_data.zip` contiene:
+Lo zip (`<journey>_test_data.zip` dalla pagina, `test_data.zip` dalla riga di comando) contiene (dalla versione 2.1 non c'è più `scenarios.csv`: gli scenari sono nel
+report):
 
 | File | A cosa serve |
 | --- | --- |
-| `report.md` | **Da leggere per primo.** Riepilogo, trust check, data extension, come eseguire i test, scenari e casi, branch non coperti e perché, criteri di uscita, warning, assunzioni, impostazioni usate |
+| `report.md` | **Da leggere per primo.** Riepilogo, trust check, data extension, come eseguire i test, scenari in ordine di esecuzione (con la riga di ognuno nella tabella della campagna) e casi, branch non coperti e perché, criteri di uscita, warning, assunzioni, impostazioni usate |
 | `<NomeDE>.csv` | Un CSV per ogni data extension letta dal journey, con tutti gli scenari, pronto da importare |
-| `scenarios.csv` | Il piano di esecuzione: una riga per scenario con ordine di esecuzione, scenario attivo all'inizio, casi, contatti (prima e ultima chiave) e valori a livello di scenario |
 | `testbook.xlsx` | La matrice degli esiti attesi: un test per caso nel formato del team (ID, Owner system, Test name, Description, Pre conditions, Detailed steps, Expected result, Status, Note) |
 
 Termini:
@@ -113,7 +149,8 @@ Termini:
   configurazione della campagna;
 - **caso**: un gruppo di contatti (default 3) con gli stessi valori e le stesse azioni manuali, che seguono lo
   stesso percorso; ogni caso è un test del testbook;
-- **caso statistico**: i contatti (default 50) che coprono i branch dietro un random split.
+- **caso statistico**: i contatti (default 50) che coprono i branch dietro un random split;
+- **gruppo di test**: un insieme di casi che si toglie in una volta (3.4).
 
 ## 5. Eseguire i test
 
@@ -128,7 +165,8 @@ Termini:
 1. **Importa i CSV** nelle data extension della BU di test: prima le DE collegate, per ultimo il CSV di ingresso.
    Durante il test non si esegue nessuna automation. Se c'è una scadenza di attivazione, importa e attiva entro
    quell'ora.
-2. **Uno scenario alla volta**, nell'ordine di `scenarios.csv`, quando il report lo indica. I CSV partono con il
+2. **Uno scenario alla volta**, nell'ordine della tabella "Scenari in ordine di esecuzione" di `report.md`,
+   quando il report lo indica. I CSV partono con il
    primo scenario attivo; per attivare il successivo imposta il campo di attivazione a True sulla sua riga e a
    False sulle altre (sul pilota `ACTIVE` di `DE_NCRM_AD_HOC_CONFIG`).
 3. **Non toccare i dati durante il test**: il journey legge i valori quando il contatto arriva allo split.
@@ -205,3 +243,5 @@ Alcuni esiti attesi dipendono da comportamenti di Salesforce non documentati. Re
 | Branch "a valle di un elemento non supportato" | Attività o operatore non ancora gestito | Testa quei branch a mano e segnala il costrutto per un'estensione |
 | I contatti non entrano nel journey | Vedi assunzione 7.1.1 | Esegui il passo di ingresso dell'automation, o usa una copia del journey con entry source DE |
 | Contatti su branch inattesi dopo una pausa | Dati letti in ritardo, scadenza superata | Rigenera con un nuovo run identifier |
+| Non compare "Scarica di nuovo lo zip" | Lo zip si conserva solo per i 5 journey più recenti, e dalla versione 2.1 | Carica di nuovo l'export, o riapri il journey, e genera |
+| L'elenco dei journey già generati è vuoto | Altro browser o computer, navigazione privata, dati del browser cancellati | Carica l'export e genera: l'elenco ricomincia da lì |

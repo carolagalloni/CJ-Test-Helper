@@ -26,13 +26,16 @@ decisione. Decisa dall'utente l'8 dicembre 2026 (criterio 5 dell'obiettivo).
 
 ## 3. Cosa fa la routine a ogni run
 
-1. **Legge** CLAUDE.md, `docs/spec.md`, `docs/brand.md`, `docs/ux-review.md`, il manuale, i report precedenti in
-   `docs/manutenzione/` e i commit delle ultime due settimane.
+1. **Legge** CLAUDE.md, `docs/spec.md`, `docs/brand.md`, il manuale in markdown (`docs/v1/manuale-uso.md`), i
+   report precedenti in `docs/manutenzione/` e i commit delle ultime due settimane. `docs/ux-review.md` è la
+   revisione dell'11 ottobre sulla pagina di allora: la legge come storia, non come obiettivo.
 2. **Controlla la base**: esegue tutti i test. Se qualcosa fallisce prima di ogni modifica, non cambia nulla e lo
    scrive nel report.
 3. **Usa la pagina** in un browser, a 1280 e a 390 pixel di larghezza, come un tester che non l'ha mai vista:
-   carica l'export del pilota, legge la verifica, genera con le impostazioni di default e arriva al download. Prova
-   anche un file non valido e legge gli errori della console. La scelta "Con le API" non viene provata: la routine
+   carica l'export del pilota, legge la verifica, genera con le impostazioni di default e arriva al download e al
+   passo 5 "Come proseguire". Prova poi i gruppi di test (sceglie `CHANNEL1`, toglie un valore e genera di nuovo) e
+   il ritorno sulla pagina in una seconda scheda: l'elenco dei journey già generati, "Scarica di nuovo lo zip" e il
+   ripristino delle impostazioni. Prova anche un file non valido e legge gli errori della console. La scelta "Con le API" non viene provata: la routine
    non ha credenziali e non deve averne.
 4. **Applica al massimo tre miglioramenti**, solo di presentazione e di testo: stile, layout e testi della pagina,
    e README e manuale quando devono seguirla. Per ognuno aggiorna i test della pagina, esegue tutta la suite,
@@ -45,10 +48,17 @@ decisione. Decisa dall'utente l'8 dicembre 2026 (criterio 5 dell'obiettivo).
 
 - Non cambia la logica di generazione, le impostazioni o i loro default, i file generati, `docs/spec.md`, il
   workflow e le proprie istruzioni. Un miglioramento che li richiede diventa un consiglio nel report.
+- Non tocca la memoria salvata nei browser dei tester (`cjhelper/memory.py`, il componente che scrive nel browser,
+  il codice che salva e ripristina l'elenco dei journey già generati, i nomi delle chiavi): un cambiamento lì
+  renderebbe illeggibile l'elenco dei tester. Può cambiare solo testi e aspetto del pannello. Il test
+  `tests/test_memory.py` controlla il formato salvato.
+- Non cambia la logica dei gruppi di test, solo i loro testi e l'aspetto.
+- Non modifica i documenti Word in `docs/consegna/`: se la pagina cambia in un punto che il manuale in Word descrive,
+  lo segnala nel report come consiglio per il team.
 - Non usa credenziali e non si collega a Marketing Cloud.
 - Non mette nel repository screenshot, export o output generati.
-- Non fa più di tre modifiche per run. Sul pilota CSV, `scenarios.csv`, report.md e testbook restano identici: la
-  suite di test lo controlla.
+- Non fa più di tre modifiche per run. Sul pilota i quattro CSV di dati, report.md e testbook restano identici: la
+  suite di test lo controlla. Dal 10 dicembre 2026 lo zip non contiene più `scenarios.csv`, per decisione del team.
 
 ## 5. Il report
 
